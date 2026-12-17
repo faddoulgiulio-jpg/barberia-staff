@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { BellRing, CalendarClock, ChevronRight, Scissors, Sparkles } from "lucide-react";
+import { CalendarClock, ChevronRight, Scissors, Sparkles } from "lucide-react";
 import ClientLayout from "@/components/ClientLayout";
 import HeroBanner from "@/components/HeroBanner";
 import PushCard from "@/components/PushCard";
@@ -70,15 +70,6 @@ export default function Home() {
             ))}
           </ul>
         </section>
-        <Link to="/avvisami" data-testid="home-waitlist-link"
-            className="mt-8 flex items-center gap-3 rounded-2xl bg-card px-4 py-3 transition-colors hover:bg-surface-container">
-            <BellRing className="size-5 shrink-0 text-primary" />
-            <div className="min-w-0 flex-1 text-sm">
-              <p className="font-semibold">Avvisami se si libera un posto</p>
-              <p className="text-muted-foreground">Scegli giorni e orari: ti mandiamo una notifica appena qualcuno disdice.</p>
-            </div>
-            <ChevronRight className="size-4" />
-          </Link>
       </div>
     </ClientLayout>
   );

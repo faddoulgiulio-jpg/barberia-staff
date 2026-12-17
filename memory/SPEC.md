@@ -69,4 +69,4 @@ EOF
   senza ricaricare (eventi native-state, permissions change, visibilitychange); poi non torna più.
 - **Elimina account**: riquadro rosso in Profilo con conferma scrivendo ELIMINA; voce "Elimina account" anche in Info → Impostazioni
   (/profilo?elimina=1 apre direttamente la conferma).
-- Home: card "Avvisami se si libera un posto" in fondo, sotto i servizi.
+- Banner "Avvisami" SOLO nella schermata prenotazione: sotto gli orari del giorno scelto (sempre), al posto degli orari se il giorno è pieno, e per una fascia piena (non per fasce già passate oggi). Rimosso dalla Home.

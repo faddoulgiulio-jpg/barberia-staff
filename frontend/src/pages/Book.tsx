@@ -78,7 +78,10 @@ export default function Book() {
   const back = encodeURIComponent(`/prenota/${serviceId}`);
   // Which bands the shop is open in that day, so we only offer an alert where a free spot could appear.
   const dayRanges = shop.data?.hours.days.find((d) => d.weekday === weekdayOf(activeDate))?.ranges ?? [];
-  const bandOpen = (from: string, to: string) => dayRanges.some((r) => r.start < to && r.end > from);
+  const nowHHMM = new Date().toTimeString().slice(0, 5);
+  // A band counts only if the shop is open then and, for today, it hasn't already passed.
+  const bandOpen = (from: string, to: string) =>
+    dayRanges.some((r) => r.start < to && r.end > from && (activeDate !== today || (r.end < to ? r.end : to) > nowHHMM));
   const BAND = { Mattina: ["08:00", "13:30"], Pomeriggio: ["13:30", "21:00"] } as const;
   const alertUrl = (from: string, to: string) =>
     `/avvisami?nuovo=1&data=${activeDate}&da=${from}&a=${to}&servizio=${serviceId}&barbiere=${activeBarber}`;
@@ -180,6 +183,10 @@ export default function Book() {
                 </div>
               </div>
             ) : null)}
+            {avail.data && !avail.data.closed && slots.length > 0 && (
+              <AlertBanner testid="slots-waitlist-banner-day" from="08:00" to="21:00"
+                label={`Non trovi l'orario che vuoi ${shortDate(activeDate)}? Ti avvisiamo appena si libera`} />
+            )}
           </section>
         </div>
       )}
