@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ImagePlus, Loader2, Pencil, Plus, Save, Trash2, X } from "lucide-react";
@@ -335,18 +336,21 @@ function StaffUsersTab() {
   );
 }
 
+const TAB_IDS = ["avvisi", "servizi", "foto", "barbieri", "orari", "contatti", "colori", "staff"];
+
 export default function StaffSettings() {
+  const [params] = useSearchParams();
   const shop = useShop();
   return (
     <StaffLayout title="Impostazioni">
-      <Tabs defaultValue="servizi">
-        <TabsList className="no-scrollbar mb-4 max-w-full overflow-x-auto" data-testid="settings-tabs">
+      <Tabs key={params.get("tab") ?? ""} defaultValue={TAB_IDS.includes(params.get("tab") ?? "") ? params.get("tab")! : "servizi"}>
+        <TabsList className="no-scrollbar mb-4 max-w-full justify-start overflow-x-auto" data-testid="settings-tabs">
+          <TabsTrigger value="avvisi" data-testid="settings-tab-notifications">Avvisi</TabsTrigger>
           <TabsTrigger value="servizi" data-testid="settings-tab-services">Servizi</TabsTrigger>
           <TabsTrigger value="foto" data-testid="settings-tab-media">Foto e logo</TabsTrigger>
           <TabsTrigger value="barbieri" data-testid="settings-tab-barbers">Barbieri</TabsTrigger>
           <TabsTrigger value="orari" data-testid="settings-tab-hours">Orari</TabsTrigger>
           <TabsTrigger value="contatti" data-testid="settings-tab-contacts">Contatti</TabsTrigger>
-          <TabsTrigger value="notifiche" data-testid="settings-tab-notifications">Notifiche</TabsTrigger>
           <TabsTrigger value="colori" data-testid="settings-tab-colors">Colori</TabsTrigger>
           <TabsTrigger value="staff" data-testid="settings-tab-staff">Staff</TabsTrigger>
         </TabsList>
@@ -370,7 +374,7 @@ export default function StaffSettings() {
         </TabsContent>
         <TabsContent value="orari">{shop.data && <HoursEditor hours={shop.data.hours} />}</TabsContent>
         <TabsContent value="contatti">{shop.data && <ContactsTab initial={shop.data.contacts} />}</TabsContent>
-        <TabsContent value="notifiche"><NotifSettingsTab /></TabsContent>
+        <TabsContent value="avvisi"><NotifSettingsTab /></TabsContent>
         <TabsContent value="colori">{shop.data && <ColorsTab initial={shop.data.theme} />}</TabsContent>
         <TabsContent value="staff"><StaffUsersTab /></TabsContent>
       </Tabs>

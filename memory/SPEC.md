@@ -57,3 +57,8 @@ EOF
 - **App nativa** `/app/mobile` (Expo SDK 58): guscio WebView che carica EXPO_PUBLIC_WEB_URL (mobile/.env) + expo-notifications.
   Bridge in `frontend/src/lib/native.ts` (window.__NATIVE__, evento "native-state", postMessage push-request/push-state/open-settings).
   android.package = it.lofficinadelbarbiere.app; serve `mobile/google-services.json` (Firebase) prima della build Android.
+- **Dove si trovano gli Avvisi**: cliente → Info (sezione "Impostazioni") → "Avvisi · posti liberi" (/avvisami), anche da Profilo e
+  Prenotazioni; staff → Impostazioni, prima scheda "Avvisi" (/staff/impostazioni?tab=avvisi), link anche dalla campanella.
+- **Banner posti esauriti** in /prenota/:id: giorno pieno → banner "Avvisami se si libera un posto" (data, barbiere, servizio,
+  tutto il giorno); solo mattina o solo pomeriggio pieni → banner per quella fascia. Apre /avvisami?nuovo=1&data=&da=&a=&servizio=&barbiere=
+  con il modulo già compilato.

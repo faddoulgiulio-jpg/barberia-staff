@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Loader2, LogOut, Trash2 } from "lucide-react";
+import { BellRing, ChevronRight, Loader2, LogOut, Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import ClientLayout from "@/components/ClientLayout";
 import PushToggle from "@/components/PushToggle";
@@ -29,7 +30,14 @@ export default function Profile() {
           <ProfileForm me={me.data} submitLabel="Salva modifiche" />
         </div>
       )}
-      <PushToggle className="mt-6" />
+      <Link to="/avvisami" data-testid="profile-alerts-link"
+        className="mt-6 flex items-center gap-3 rounded-2xl bg-card p-4 transition-colors hover:bg-surface-container">
+        <BellRing className="size-5 text-primary" />
+        <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Avvisi</span>
+          <span className="block text-xs text-muted-foreground">Le tue richieste "avvisami se si libera un posto"</span></span>
+        <ChevronRight className="size-4 text-muted-foreground" />
+      </Link>
+      <PushToggle className="mt-3" />
       <Button variant="outline" size="lg" className="mt-6 h-12 w-full" onClick={() => void endSession("/")} data-testid="profile-signout-button">
         <LogOut /> Esci
       </Button>

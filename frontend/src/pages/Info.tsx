@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Bell, ChevronRight, Clock, Instagram, LayoutGrid, LogIn, MapPin, MessageCircle, Phone, UserRound } from "lucide-react";
+import { Bell, BellRing, ChevronRight, Settings2, Clock, Instagram, LayoutGrid, LogIn, MapPin, MessageCircle, Phone, UserRound } from "lucide-react";
 import ClientLayout from "@/components/ClientLayout";
 import PushToggle from "@/components/PushToggle";
 import { useMe, useShop, WEEKDAYS } from "@/lib/shop";
@@ -20,12 +20,15 @@ export default function InfoPage() {
   return (
     <ClientLayout title="Info">
       <div className="space-y-5">
+        {me.data && <h2 className="-mb-2 pt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground" data-testid="info-settings-heading">Impostazioni</h2>}
         <section className="overflow-hidden rounded-2xl bg-card" data-testid="info-account">
           {me.data ? (
             <>
+              <RowLink to="/avvisami" icon={BellRing} label="Avvisi · posti liberi" testid="info-alerts-link" />
               <RowLink to="/profilo" icon={UserRound} label="Il mio profilo" testid="info-profile-link" />
               <RowLink to="/messaggi" icon={Bell} label={`Messaggi${me.data.unread ? ` (${me.data.unread} nuovi)` : ""}`} testid="info-messages-link" />
               {me.data.role === "staff" && <RowLink to="/staff" icon={LayoutGrid} label="Area staff" testid="info-staff-link" />}
+              {me.data.role === "staff" && <RowLink to="/staff/impostazioni?tab=avvisi" icon={Settings2} label="Gestione notifiche (staff)" testid="info-staff-notifications-link" />}
             </>
           ) : (
             <RowLink to="/sign-in" icon={LogIn} label="Accedi o registrati" testid="info-signin-link" />

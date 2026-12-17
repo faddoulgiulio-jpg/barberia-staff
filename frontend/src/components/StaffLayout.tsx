@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { NavLink } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
@@ -38,6 +38,10 @@ function NoticesBell() {
           <SheetHeader><SheetTitle>Avvisi</SheetTitle></SheetHeader>
           <div className="space-y-3 overflow-y-auto px-4 pb-6">
             <PushCard text="Ricevi un avviso sul telefono quando un cliente prenota o disdice." />
+            <Link to="/staff/impostazioni?tab=avvisi" onClick={() => setOpen(false)} data-testid="staff-notices-settings-link"
+              className="flex items-center justify-between rounded-xl bg-surface-container px-3 py-2.5 text-sm font-medium transition-colors hover:bg-primary hover:text-primary-foreground">
+              Gestisci notifiche e promemoria <span aria-hidden>›</span>
+            </Link>
             {q.data?.items.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground" data-testid="staff-notices-empty">Nessun avviso.</p>}
             {q.data?.items.map((n) => (
               <div key={n.id} className="flex gap-3 rounded-xl bg-card p-3 text-sm" data-testid={`staff-notice-${n.id}`}>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Gift, Loader2, Moon, Sun } from "lucide-react";
+import { ArrowLeft, BellRing, Check, ChevronRight, Gift, Loader2, Moon, Sun } from "lucide-react";
 import { toast } from "sonner";
 import ClientLayout from "@/components/ClientLayout";
 import DayStrip from "@/components/DayStrip";
@@ -10,7 +10,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { apiGet, apiPost } from "@/lib/api";
-import { durLabel, errMsg, euro, longDate, shortDate, useMe, useShop } from "@/lib/shop";
+import { durLabel, errMsg, euro, longDate, shortDate, useMe, useShop, weekdayOf } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import type { Availability, BookingIn, BookingResult, RepeatDays } from "@/lib/types";
 
@@ -75,6 +75,23 @@ export default function Book() {
     { label: "Pomeriggio", icon: Moon, items: slots.filter((s) => s >= "13:30") },
   ];
   const back = encodeURIComponent(`/prenota/${serviceId}`);
+  // Which bands the shop is open in that day, so we only offer an alert where a free spot could appear.
+  const dayRanges = shop.data?.hours.days.find((d) => d.weekday === weekdayOf(activeDate))?.ranges ?? [];
+  const bandOpen = (from: string, to: string) => dayRanges.some((r) => r.start < to && r.end > from);
+  const BAND = { Mattina: ["08:00", "13:30"], Pomeriggio: ["13:30", "21:00"] } as const;
+  const alertUrl = (from: string, to: string) =>
+    `/avvisami?nuovo=1&data=${activeDate}&da=${from}&a=${to}&servizio=${serviceId}&barbiere=${activeBarber}`;
+  const AlertBanner = ({ label, from, to, testid }: { label: string; from: string; to: string; testid: string }) => (
+    <Link to={alertUrl(from, to)} data-testid={testid}
+      className="flex items-center gap-3 rounded-2xl border border-primary/50 bg-primary-container px-4 py-3.5 text-left transition-[border-color,transform] duration-150 hover:border-primary active:scale-[0.99] animate-rise">
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><BellRing className="size-5" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-on-primary-container">Avvisami se si libera un posto</span>
+        <span className="block text-xs first-letter:uppercase text-foreground/80">{label}</span>
+      </span>
+      <ChevronRight className="size-4 shrink-0" />
+    </Link>
+  );
 
   return (
     <ClientLayout bare>
@@ -137,13 +154,18 @@ export default function Book() {
               <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground" data-testid="slots-closed">Siamo chiusi in questo giorno.</p>
             )}
             {avail.data && !avail.data.closed && slots.length === 0 && (
-              <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground" data-testid="slots-empty">
-                Nessun orario libero con {barber?.name}. Prova un altro giorno o l'altro barbiere.
-                <Link to="/avvisami" className="mt-3 block font-medium text-primary underline-offset-4 hover:underline" data-testid="slots-waitlist-link">
-                  Avvisami se si libera un posto
-                </Link>
-              </p>
+              <div className="space-y-3" data-testid="slots-empty">
+                <AlertBanner testid="slots-waitlist-banner" from="08:00" to="21:00"
+                  label={`${longDate(activeDate)} con ${barber?.name ?? ""}: ti mandiamo una notifica appena qualcuno disdice`} />
+                <p className="text-center text-sm text-muted-foreground">Nessun orario libero con {barber?.name}. Prova un altro giorno o l'altro barbiere.</p>
+              </div>
             )}
+            {avail.data && !avail.data.closed && slots.length > 0 && groups.filter((g) => !g.items.length && bandOpen(BAND[g.label as keyof typeof BAND][0], BAND[g.label as keyof typeof BAND][1])).map((g) => (
+              <div key={`alert-${g.label}`} className="mb-5">
+                <AlertBanner testid={`slots-waitlist-banner-${g.label.toLowerCase()}`} from={BAND[g.label as keyof typeof BAND][0]} to={BAND[g.label as keyof typeof BAND][1]}
+                  label={`${g.label} pieno ${shortDate(activeDate)} con ${barber?.name ?? ""}: avvisami se si libera`} />
+              </div>
+            ))}
             {groups.map((g) => g.items.length ? (
               <div key={g.label} className="mb-5">
                 <p className="mb-2 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground"><g.icon className="size-3.5" />{g.label}</p>

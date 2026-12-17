@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { it } from "date-fns/locale";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellPlus, CalendarDays, Clock, Loader2, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -28,7 +30,7 @@ const daysLabel = (w: WaitlistIn) => [
   ...w.dates.map((d) => shortDate(d)),
 ].join(", ");
 
-function WaitlistForm({ initial, onDone }: { initial: WaitlistItem | null; onDone: () => void }) {
+function WaitlistForm({ initial, onDone }: { initial: (WaitlistIn & { id?: string }) | null; onDone: () => void }) {
   const shop = useShop();
   const qc = useQueryClient();
   const today = shop.data?.today ?? "";
@@ -43,9 +45,9 @@ function WaitlistForm({ initial, onDone }: { initial: WaitlistItem | null; onDon
   const closed = shop.data?.hours.days.filter((d) => d.ranges.length === 0).map((d) => d.weekday) ?? [];
 
   const save = useMutation({
-    mutationFn: (body: WaitlistIn) => initial ? apiPut<WaitlistItem>(`/waitlist/${initial.id}`, body) : apiPost<WaitlistItem>("/waitlist", body),
+    mutationFn: (body: WaitlistIn) => initial?.id ? apiPut<WaitlistItem>(`/waitlist/${initial.id}`, body) : apiPost<WaitlistItem>("/waitlist", body),
     onSuccess: () => {
-      toast.success(initial ? "Richiesta aggiornata" : "Fatto! Ti avvisiamo appena si libera un posto");
+      toast.success(initial?.id ? "Richiesta aggiornata" : "Fatto! Ti avvisiamo appena si libera un posto");
       void qc.invalidateQueries({ queryKey: ["waitlist"] });
       onDone();
     },
@@ -85,7 +87,7 @@ function WaitlistForm({ initial, onDone }: { initial: WaitlistItem | null; onDon
           </div>
         ) : (
           <div className="flex justify-center rounded-xl border" data-testid="waitlist-calendar">
-            <Calendar mode="multiple" selected={dates.map(toDate)} onSelect={(ds) => setDates((ds ?? []).map(toIso).slice(0, 31))}
+            <Calendar mode="multiple" locale={it} weekStartsOn={1} selected={dates.map(toDate)} onSelect={(ds) => setDates((ds ?? []).map(toIso).slice(0, 31))}
               disabled={(d) => toIso(d) < today || closed.includes((d.getDay() + 6) % 7)} />
           </div>
         )}
@@ -145,7 +147,7 @@ function WaitlistForm({ initial, onDone }: { initial: WaitlistItem | null; onDon
       <DialogFooter>
         <Button variant="outline" onClick={onDone} data-testid="waitlist-form-cancel">Annulla</Button>
         <Button disabled={!valid || save.isPending} onClick={() => save.mutate(body)} data-testid="waitlist-form-save">
-          {save.isPending && <Loader2 className="animate-spin" />} {initial ? "Salva modifiche" : "Avvisami"}
+          {save.isPending && <Loader2 className="animate-spin" />} {initial?.id ? "Salva modifiche" : "Avvisami"}
         </Button>
       </DialogFooter>
     </div>
@@ -155,7 +157,24 @@ function WaitlistForm({ initial, onDone }: { initial: WaitlistItem | null; onDon
 export default function Waitlist() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["waitlist"], queryFn: () => apiGet<WaitlistItem[]>("/waitlist/mine") });
-  const [editing, setEditing] = useState<WaitlistItem | "new" | null>(null);
+  // Arriving from the "nessun posto libero" banner: ?nuovo=1&data=&da=&a=&servizio=&barbiere= opens a prefilled request.
+  const [params, setParams] = useSearchParams();
+  const [prefill] = useState<WaitlistIn | null>(() => {
+    if (params.get("nuovo") !== "1") return null;
+    const d = params.get("data") ?? "";
+    const hhmm = /^\d{2}:\d{2}$/;
+    return {
+      dates: /^\d{4}-\d{2}-\d{2}$/.test(d) ? [d] : [], weekdays: [],
+      time_from: hhmm.test(params.get("da") ?? "") ? params.get("da")! : "08:00",
+      time_to: hhmm.test(params.get("a") ?? "") ? params.get("a")! : "21:00",
+      service_id: params.get("servizio") || null, barber_id: params.get("barbiere") || null,
+    };
+  });
+  const [editing, setEditingRaw] = useState<WaitlistItem | "new" | null>(prefill ? "new" : null);
+  const setEditing = (v: WaitlistItem | "new" | null) => {
+    setEditingRaw(v);
+    if (!v && params.get("nuovo")) setParams({}, { replace: true });
+  };
   const del = useMutation({
     mutationFn: (id: string) => apiDelete<void>(`/waitlist/${id}`),
     onSuccess: () => { toast.success("Richiesta eliminata"); void qc.invalidateQueries({ queryKey: ["waitlist"] }); },
@@ -178,7 +197,7 @@ export default function Waitlist() {
         )}
         {q.data?.map((w) => (
           <li key={w.id} className="rounded-2xl bg-card p-4 animate-rise" data-testid={`waitlist-item-${w.id}`}>
-            <p className="font-semibold capitalize-first" data-testid={`waitlist-item-days-${w.id}`}>{daysLabel(w)}</p>
+            <p className="font-semibold first-letter:uppercase" data-testid={`waitlist-item-days-${w.id}`}>{daysLabel(w)}</p>
             <p className="text-sm text-muted-foreground">{bandLabel(w.time_from, w.time_to)} · {w.service_name ?? "qualsiasi servizio"} · {w.barber_name ?? "qualsiasi barbiere"}</p>
             {w.notified_count > 0 && <p className="mt-1 text-xs text-primary">Ti abbiamo avvisato {w.notified_count} {w.notified_count === 1 ? "volta" : "volte"}</p>}
             <div className="mt-3 grid grid-cols-2 gap-2">
@@ -197,7 +216,7 @@ export default function Waitlist() {
             <DialogTitle>{editing === "new" ? "Nuova richiesta" : "Modifica richiesta"}</DialogTitle>
             <DialogDescription>Ti avvisiamo solo per gli orari che scegli qui.</DialogDescription>
           </DialogHeader>
-          {editing && <WaitlistForm key={editing === "new" ? "new" : editing.id} initial={editing === "new" ? null : editing} onDone={() => setEditing(null)} />}
+          {editing && <WaitlistForm key={editing === "new" ? "new" : editing.id} initial={editing === "new" ? (params.get("nuovo") === "1" ? prefill : null) : editing} onDone={() => setEditing(null)} />}
         </DialogContent>
       </Dialog>
     </ClientLayout>
