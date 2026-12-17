@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { CalendarCheck, Home as HomeIcon, Info, Plus, Ticket } from "lucide-react";
+import { CalendarCheck, Home as HomeIcon, Info, Plus, Ticket, Bell } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { durLabel, euro, useMe, useShop } from "@/lib/shop";
@@ -66,6 +66,13 @@ export default function ClientLayout({ children, bare = false, title }: { childr
         <header className="sticky top-0 z-20 bg-background/90 backdrop-blur">
           <div className="mx-auto flex h-16 max-w-2xl items-center justify-between px-5">
             <h1 className="text-xl font-semibold" data-testid="page-title">{title}</h1>
+            {me.data && (
+              <Link to="/messaggi" aria-label="Messaggi" data-testid="client-header-bell"
+                className="relative ml-auto mr-2 grid size-10 place-items-center rounded-full hover:bg-surface-container">
+                <Bell className="size-5" />
+                {!!me.data.unread && <span className="absolute -top-0.5 -right-0.5 grid min-w-5 place-items-center rounded-full bg-primary px-1 text-[11px] font-bold text-primary-foreground" data-testid="client-header-unread">{me.data.unread}</span>}
+              </Link>
+            )}
             {me.data?.role === "staff" && (
               <Link to="/staff" className="rounded-lg border px-3 py-1.5 text-xs font-medium hover:border-primary" data-testid="client-to-staff-link">Agenda staff</Link>
             )}

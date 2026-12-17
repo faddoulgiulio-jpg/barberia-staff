@@ -5,12 +5,13 @@ import uuid
 from datetime import datetime, timezone
 
 import requests
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from starlette.concurrency import run_in_threadpool
 
 from lib.authz import IN_ENV, current_member, require_staff
 from lib.dates import today_iso
 from lib.db import db
+from lib.notify import notify
 from models.shop import BlockIn, ClientRow, Message, MessageIn, StampAdjustIn
 from routers.shop import TZ, now_hhmm, stamp_balances, utc
 
@@ -124,7 +125,7 @@ async def sent_messages(member: dict = Depends(require_staff)):
 
 
 @router.post("/staff/messages", response_model=Message, status_code=201)
-async def send_message(body: MessageIn, member: dict = Depends(require_staff)):
+async def send_message(body: MessageIn, background: BackgroundTasks, member: dict = Depends(require_staff)):
     to_name = "Tutti i clienti"
     if body.to_user_id:
         u = await load_client(body.to_user_id)
@@ -133,7 +134,18 @@ async def send_message(body: MessageIn, member: dict = Depends(require_staff)):
            "title": body.title.strip(), "body": body.body.strip(),
            "sent_by": member["user_id"], "created_at": datetime.now(timezone.utc)}
     await db.messages.insert_one(dict(doc))
+    background.add_task(_push_message, doc)
     return Message(**doc)
+
+
+async def _push_message(doc: dict) -> None:
+    """The client's bell (unread badge) updates from the messages list; this adds the phone/browser push."""
+    if doc["to_user_id"]:
+        ids = [doc["to_user_id"]]
+    else:
+        ids = [u["user_id"] async for u in db.users.find({"role": "cliente", "blocked": {"$ne": True}, **IN_ENV}, {"user_id": 1})]
+    text = doc["body"] if len(doc["body"]) <= 160 else doc["body"][:157] + "..."
+    await notify("message_client", ids, {"titolo": doc["title"], "testo": text}, "/messaggi", idem=f"msg-{doc['id']}")
 
 
 @router.delete("/staff/messages/{message_id}", status_code=204)

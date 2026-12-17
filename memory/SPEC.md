@@ -80,3 +80,14 @@ EOF
   decide se annullarli (il cliente riceve la notifica "client_change") o tenerli.
 - UI: Impostazioni → "Ferie e pause" (/staff/impostazioni?tab=ferie); Agenda → pulsante "Blocca" (giorno già impostato),
   blocchi tratteggiati nelle colonne e riepilogo sopra la griglia.
+
+## v6 — messaggi notificati, spostamento staff, WhatsApp, email accesso
+- Messaggio staff → push "message_client" (modificabile nel pannello, variabili {titolo} {testo}) al cliente o a tutti i clienti
+  (role cliente, non bloccati, IN_ENV); in-app: campanella con badge non letti nell'header di ClientLayout → /messaggi.
+- Agenda staff: tieni premuto 0,45 s un appuntamento e trascina su/giù (scatti 15 min, anteprima orario, conferma al rilascio;
+  uno swipe veloce scorre e non sposta). Dettaglio → "Sposta appuntamento" (RescheduleDialog staff: barbiere, giorno, orari liberi).
+  Entrambi usano POST /api/appointments/{id}/reschedule → azzera i flag promemoria (rigenerati), notifica "client_change" al cliente.
+- WhatsApp: components/WhatsAppButton + lib/whatsapp.ts (numeri italiani senza prefisso → +39) nel dettaglio appuntamento e nella scheda cliente.
+- Login email = Clerk (non il nostro emailer). Schermate accesso/registrazione: avviso Spam + "Reinvia email" di Clerk (timer 30 s).
+- CRON: in produzione le cron più frequenti di 15 minuti vengono scartate → reminders ora "*/15 * * * *"; promemoria "poco prima"
+  minimo 15 minuti (offset_range [15,180]); può arrivare fino a 15 minuti dopo l'orario impostato.

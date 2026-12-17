@@ -1,8 +1,10 @@
 import { useSearchParams } from "react-router-dom";
 import { ClosureDialog, ClosureRow, useClosures } from "@/components/Closures";
-import { useMemo, useState } from "react";
+import RescheduleDialog from "@/components/RescheduleDialog";
+import WhatsAppButton from "@/components/WhatsAppButton";
+import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, CalendarOff, Gift, Loader2, Phone, Plus, RefreshCw, Repeat, Ticket, Trash2, UserX } from "lucide-react";
+import { BadgeCheck, CalendarClock, CalendarOff, GripVertical, Gift, Loader2, Phone, Plus, RefreshCw, Repeat, Ticket, Trash2, UserX } from "lucide-react";
 import { toast } from "sonner";
 import StaffLayout from "@/components/StaffLayout";
 import DayStrip from "@/components/DayStrip";
@@ -18,7 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { apiGet, apiPatch, apiPost } from "@/lib/api";
 import { durLabel, errMsg, euro, fmtMin, longDate, shortDate, toMin, useShop, weekdayOf } from "@/lib/shop";
 import { cn } from "@/lib/utils";
-import type { Appointment, BookingResult, ClientRow, RepeatDays, StaffBookingIn, StampConfirmIn, StatusIn } from "@/lib/types";
+import type { Appointment, BookingResult, ClientRow, RepeatDays, RescheduleIn, StaffBookingIn, StampConfirmIn, StatusIn } from "@/lib/types";
 
 const PX = 1.9; // pixel per minuto → 15 min ≈ 28px
 const STEP = 15;
@@ -135,6 +137,7 @@ function NewAppointmentDialog({ date, draft, onClose }: { date: string; draft: D
 
 function DetailDialog({ appt, onClose }: { appt: Appointment | null; onClose: () => void }) {
   const qc = useQueryClient();
+  const [moving, setMoving] = useState<Appointment | null>(null);
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["agenda"] });
     void qc.invalidateQueries({ queryKey: ["availability"] });
@@ -202,16 +205,25 @@ function DetailDialog({ appt, onClose }: { appt: Appointment | null; onClose: ()
                   <Repeat /> Cancella tutta la serie (ogni {appt.repeat_every_days} giorni)
                 </Button>
               )}
+              {appt.status === "confermato" && (
+                <Button variant="outline" className="col-span-2" onClick={() => setMoving(appt)} data-testid="detail-reschedule-button">
+                  <CalendarClock /> Sposta appuntamento
+                </Button>
+              )}
               {appt.client_phone && (
                 <a href={`tel:${appt.client_phone.replace(/\s/g, "")}`} data-testid="detail-call-link"
-                  className="col-span-2 inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90">
-                  <Phone className="size-4" /> Chiama {appt.client_phone}
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90">
+                  <Phone className="size-4" /> Chiama
                 </a>
               )}
+              <WhatsAppButton phone={appt.client_phone} testid="detail-whatsapp-link" className={cn(!appt.client_phone && "col-span-2")}
+                text={`Ciao ${appt.client_name.split(" ")[0]}, ti scrivo da L'officina del barbiere per il tuo appuntamento di ${longDate(appt.date)} alle ${appt.start}. `} />
             </div>
           </>
         )}
       </DialogContent>
+      {moving && <RescheduleDialog a={moving} open={!!moving} staff
+        onOpenChange={(o) => { if (!o) { setMoving(null); void qc.invalidateQueries({ queryKey: ["agenda"] }); onClose(); } }} />}
     </Dialog>
   );
 }
@@ -226,6 +238,19 @@ export default function StaffAgenda() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [detail, setDetail] = useState<Appointment | null>(null);
   const [blocking, setBlocking] = useState(false);
+  // Long-press drag: hold ~0.45 s still (so normal scrolling never moves anything), then drag up/down in 15-min steps.
+  const [drag, setDrag] = useState<{ id: string; offset: number } | null>(null);
+  const [pendingMove, setPendingMove] = useState<{ appt: Appointment; start: string } | null>(null);
+  const press = useRef<{ id: string; y0: number; timer: number; active: boolean; offset: number } | null>(null);
+  const suppressClick = useRef(false);
+  const qc = useQueryClient();
+  const move = useMutation({
+    mutationFn: ({ appt, start }: { appt: Appointment; start: string }) =>
+      apiPost<Appointment>(`/appointments/${appt.id}/reschedule`, { barber_id: appt.barber_id, date: appt.date, start } satisfies RescheduleIn),
+    onSuccess: (a) => { toast.success(`Spostato alle ${a.start}`); void qc.invalidateQueries({ queryKey: ["agenda"] }); void qc.invalidateQueries({ queryKey: ["availability"] }); },
+    onError: (e) => toast.error(errMsg(e, "Spostamento non riuscito")),
+    onSettled: () => { setPendingMove(null); setDrag(null); },
+  });
   const closures = useClosures();
   const dayBlocks = (closures.data ?? []).filter((c) => c.date_from <= date && c.date_to >= date);
 
@@ -252,6 +277,50 @@ export default function StaffAgenda() {
   const live = appts.filter((a) => a.status === "confermato");
   const total = live.reduce((s, a) => s + a.price, 0);
   const closedWeekdays = shop.data?.hours.days.filter((d) => d.ranges.length === 0).map((d) => d.weekday) ?? [];
+
+  const blockScroll = (e: TouchEvent) => e.preventDefault();
+  const clampOffset = (a: Appointment, dy: number) => {
+    const raw = Math.round(dy / PX / STEP) * STEP;
+    const s = toMin(a.start);
+    return Math.max(dayStart - s, Math.min(dayEnd - toMin(a.end), raw));
+  };
+  const startPress = (a: Appointment, y: number) => {
+    if (a.status !== "confermato" || move.isPending) return;
+    const timer = window.setTimeout(() => {
+      if (!press.current) return;
+      press.current.active = true;
+      navigator.vibrate?.(15);
+      document.addEventListener("touchmove", blockScroll, { passive: false });
+      setDrag({ id: a.id, offset: 0 });
+    }, 450);
+    press.current = { id: a.id, y0: y, timer, active: false, offset: 0 };
+  };
+  const movePress = (a: Appointment, y: number) => {
+    const p = press.current;
+    if (!p || p.id !== a.id) return;
+    if (!p.active) { if (Math.abs(y - p.y0) > 8) { window.clearTimeout(p.timer); press.current = null; } return; }
+    const off = clampOffset(a, y - p.y0);
+    if (off !== p.offset) { p.offset = off; setDrag({ id: a.id, offset: off }); navigator.vibrate?.(5); }
+  };
+  const endPress = (a: Appointment) => {
+    const p = press.current;
+    press.current = null;
+    document.removeEventListener("touchmove", blockScroll);
+    if (!p) return;
+    window.clearTimeout(p.timer);
+    if (!p.active) return;
+    suppressClick.current = true;
+    if (p.offset === 0) { setDrag(null); return; }
+    setPendingMove({ appt: a, start: fmtMin(toMin(a.start) + p.offset) });
+  };
+  const mouseDrag = (a: Appointment, e: React.MouseEvent) => {
+    if (e.button !== 0) return;
+    startPress(a, e.clientY);
+    const mm = (ev: MouseEvent) => movePress(a, ev.clientY);
+    const mu = () => { window.removeEventListener("mousemove", mm); window.removeEventListener("mouseup", mu); endPress(a); };
+    window.addEventListener("mousemove", mm);
+    window.addEventListener("mouseup", mu);
+  };
 
   return (
     <StaffLayout title="Agenda">
@@ -327,16 +396,35 @@ export default function StaffAgenda() {
                   const top = (toMin(a.start) - dayStart) * PX;
                   const h = Math.max((toMin(a.end) - toMin(a.start)) * PX - 3, 24);
                   const absent = a.status === "assente";
+                  const dragging = drag?.id === a.id;
+                  const off = dragging ? drag.offset : 0;
                   return (
-                    <button key={a.id} type="button" onClick={() => setDetail(a)} data-testid={`agenda-appointment-${a.id}`}
-                      className={cn("absolute inset-x-1 z-[1] overflow-hidden rounded-xl px-2.5 py-1.5 text-left text-white shadow-md transition-[filter,transform] hover:brightness-110 active:scale-[0.99]",
-                        absent && "opacity-45 line-through")}
-                      style={{ top: top + 1.5, height: h, background: a.color }}>
+                    <div key={a.id} className="contents">
+                    {dragging && (
+                      <div className="pointer-events-none absolute inset-x-1 z-[1] rounded-xl border-2 border-dashed border-white/40" style={{ top: top + 1.5, height: h }} />
+                    )}
+                    <button type="button" data-testid={`agenda-appointment-${a.id}`}
+                      onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } setDetail(a); }}
+                      onTouchStart={(e) => startPress(a, e.touches[0].clientY)}
+                      onTouchMove={(e) => movePress(a, e.touches[0].clientY)}
+                      onTouchEnd={() => endPress(a)} onTouchCancel={() => endPress(a)}
+                      onMouseDown={(e) => mouseDrag(a, e)}
+                      onContextMenu={(e) => e.preventDefault()}
+                      className={cn("absolute inset-x-1 z-[1] touch-manipulation select-none overflow-hidden rounded-xl px-2.5 py-1.5 text-left text-white shadow-md [-webkit-touch-callout:none] transition-[filter,transform,box-shadow] hover:brightness-110",
+                        absent && "opacity-45 line-through",
+                        dragging ? "z-20 scale-[1.03] shadow-2xl ring-2 ring-primary" : "active:scale-[0.99]")}
+                      style={{ top: top + 1.5 + off * PX, height: h, background: a.color }}>
+                      {dragging && (
+                        <span className="absolute top-1 right-1 flex items-center gap-0.5 rounded-full bg-black/70 px-2 py-0.5 text-xs font-bold tnum" data-testid="agenda-drag-preview">
+                          <GripVertical className="size-3" />{fmtMin(toMin(a.start) + off)}
+                        </span>
+                      )}
                       <p className="flex items-center gap-1 truncate text-sm font-semibold leading-tight">{a.stamp_confirmed && <BadgeCheck className="size-3.5 shrink-0" />}{a.client_name}</p>
                       {h > 40 && <p className="truncate text-xs leading-tight opacity-90">{a.service_name}</p>}
                       {h > 56 && <p className="truncate text-xs leading-tight tnum opacity-90">{a.start} - {a.end} ({durLabel(a.duration_min)})</p>}
                       {h > 80 && <p className="mt-1 flex items-center gap-1 text-lg font-semibold tnum">{euro(a.price)}{a.reward && <Gift className="size-4" />}{a.series_id && <Repeat className="size-4" />}</p>}
                     </button>
+                    </div>
                   );
                 })}
               </div>
@@ -344,7 +432,31 @@ export default function StaffAgenda() {
           </div>
         )}
       </div>
-      <p className="mt-3 text-xs text-muted-foreground">Tocca uno spazio libero per aggiungere un appuntamento · tocca un appuntamento per i dettagli</p>
+      <p className="mt-3 text-xs text-muted-foreground">Tocca uno spazio libero per aggiungere un appuntamento · tocca un appuntamento per i dettagli · tienilo premuto e trascinalo su o giù per spostarlo</p>
+
+      <Dialog open={!!pendingMove} onOpenChange={(o) => { if (!o && !move.isPending) { setPendingMove(null); setDrag(null); } }}>
+        <DialogContent data-testid="drag-move-confirm-dialog">
+          {pendingMove && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Spostare l'appuntamento?</DialogTitle>
+                <DialogDescription className="first-letter:uppercase">
+                  {pendingMove.appt.client_name} · {pendingMove.appt.service_name} con {pendingMove.appt.barber_name}
+                </DialogDescription>
+              </DialogHeader>
+              <p className="text-center text-2xl font-semibold tnum" data-testid="drag-move-times">
+                {pendingMove.appt.start} <span className="text-muted-foreground">→</span> <span className="text-primary">{pendingMove.start}</span>
+              </p>
+              <DialogFooter>
+                <Button variant="outline" disabled={move.isPending} onClick={() => { setPendingMove(null); setDrag(null); }} data-testid="drag-move-cancel-button">Annulla</Button>
+                <Button disabled={move.isPending} onClick={() => move.mutate(pendingMove)} data-testid="drag-move-confirm-button">
+                  {move.isPending && <Loader2 className="animate-spin" />} Sposta alle {pendingMove.start}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <NewAppointmentDialog date={date} draft={draft} onClose={() => setDraft(null)} />
       <DetailDialog appt={detail} onClose={() => setDetail(null)} />

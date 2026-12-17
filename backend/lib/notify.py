@@ -68,7 +68,7 @@ def day_label(date: str) -> str:
 
 
 # ---------- editable notifications (Impostazioni → Notifiche) ----------
-VARIABLES = ["{nome}", "{cliente}", "{servizio}", "{barbiere}", "{giorno}", "{ora}", "{prima}", "{azione}"]
+VARIABLES = ["{nome}", "{cliente}", "{servizio}", "{barbiere}", "{giorno}", "{ora}", "{prima}", "{azione}", "{titolo}", "{testo}"]
 NOTIF_DEFS: dict[str, dict] = {
     "booking_staff": dict(label="Appuntamento preso dal cliente", audience="staff",
                           description="Arriva a voi dello staff quando un cliente prenota dall'app.",
@@ -84,21 +84,25 @@ NOTIF_DEFS: dict[str, dict] = {
                          title="Promemoria appuntamento", body="Ciao {nome}, ti aspettiamo {giorno} alle {ora} per {servizio} con {barbiere}",
                          offset_min=1440, offset_range=[120, 4320]),
     "reminder_soon": dict(label="Promemoria al cliente (poco prima)", audience="cliente",
-                          description="Inviato al cliente poco prima dell'appuntamento, anche via email. Tempo in minuti.",
+                          description="Inviato al cliente poco prima dell'appuntamento, anche via email. Tempo in minuti (controllo ogni 15 minuti: può arrivare fino a 15 minuti dopo l'orario impostato).",
                           title="Ci vediamo tra poco!", body="Ciao {nome}, il tuo {servizio} con {barbiere} è alle {ora}",
-                          offset_min=30, offset_range=[10, 180]),
+                          offset_min=30, offset_range=[15, 180]),
     "waitlist_client": dict(label="Posto libero / Lista d'attesa", audience="cliente",
                             description="Al cliente in lista d'attesa quando si libera un posto adatto a lui. Toccandola apre la prenotazione.",
                             title="Si è liberato un posto!", body="{giorno} alle {ora} con {barbiere}. Tocca per prenotarlo"),
     "client_change": dict(label="Modifica o annullamento dalla barberia", audience="cliente",
                           description="Al cliente quando lo staff sposta o annulla il suo appuntamento.",
                           title="Appuntamento {azione}", body="La barberia ha {azione} il tuo {servizio}: {giorno} alle {ora}"),
+    "message_client": dict(label="Nuovo messaggio dalla barberia", audience="cliente",
+                           description="Al cliente quando gli mandate un messaggio dall'app (anche a tutti). Toccandola apre i Messaggi.",
+                           title="{titolo}", body="{testo}"),
     "client_confirm": dict(label="Conferma prenotazione al cliente", audience="cliente", enabled=False,
                            description="Conferma al cliente subito dopo che ha prenotato.",
                            title="Prenotazione confermata", body="{servizio} con {barbiere}, {giorno} alle {ora}. A presto!"),
 }
 SAMPLE_VARS = {"nome": "Mario", "cliente": "Mario Rossi", "servizio": "Taglio", "barbiere": "Giulio",
-               "giorno": "sabato 20 dic", "ora": "10:30", "prima": "venerdì 19 dic alle 09:00", "azione": "spostato"}
+               "giorno": "sabato 20 dic", "ora": "10:30", "prima": "venerdì 19 dic alle 09:00", "azione": "spostato",
+               "titolo": "Chiusi per ferie", "testo": "Dal 10 al 20 agosto siamo in ferie. Prenota prima!"}
 
 
 async def get_notif(key: str) -> dict:

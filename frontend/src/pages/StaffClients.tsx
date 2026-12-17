@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { apiDelete, apiPatch, apiPost } from "@/lib/api";
 import { errMsg, fullName, useClients, useShop } from "@/lib/shop";
 import { cn } from "@/lib/utils";
+import WhatsAppButton from "@/components/WhatsAppButton";
 import type { BlockIn, ClientRow, Message, MessageIn, StampAdjustIn } from "@/lib/types";
 
 export function SendMessageDialog({ to, open, onOpenChange }: { to: ClientRow | null; open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -78,6 +79,8 @@ function ClientCard({ c, required, onMessage }: { c: ClientRow; required: number
           </p>
           <p className="text-xs text-muted-foreground tnum">{c.visits} visite</p>
         </div>
+        <WhatsAppButton compact phone={c.phone} testid={`client-whatsapp-${c.user_id}`}
+          text={`Ciao ${c.first_name}, ti scrivo da L'officina del barbiere. `} />
       </div>
       <div className="mt-3 flex items-center gap-2">
         <div className="flex flex-1 gap-1" data-testid={`client-stamps-${c.user_id}`}>

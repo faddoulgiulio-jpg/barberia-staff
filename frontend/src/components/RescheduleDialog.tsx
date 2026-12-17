@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import type { Appointment, Availability, RescheduleIn } from "@/lib/types";
 
 /** Client moves an appointment to another day/time/barber (allowed up to 2 hours before). */
-export default function RescheduleDialog({ a, open, onOpenChange }: { a: Appointment; open: boolean; onOpenChange: (o: boolean) => void }) {
+export default function RescheduleDialog({ a, open, onOpenChange, staff = false }: { a: Appointment; open: boolean; onOpenChange: (o: boolean) => void; staff?: boolean }) {
   const shop = useShop();
   const qc = useQueryClient();
   const today = shop.data?.today ?? "";
@@ -29,6 +29,8 @@ export default function RescheduleDialog({ a, open, onOpenChange }: { a: Appoint
     onSuccess: (n) => {
       toast.success(`Spostato a ${longDate(n.date)} alle ${n.start}`);
       void qc.invalidateQueries({ queryKey: ["appointments"] });
+      void qc.invalidateQueries({ queryKey: ["agenda"] });
+      void qc.invalidateQueries({ queryKey: ["closures"] });
       void qc.invalidateQueries({ queryKey: ["availability"] });
       onOpenChange(false);
     },
@@ -40,7 +42,7 @@ export default function RescheduleDialog({ a, open, onOpenChange }: { a: Appoint
       <DialogContent className="max-h-[90dvh] overflow-y-auto" data-testid="reschedule-dialog">
         <DialogHeader>
           <DialogTitle>Sposta {a.service_name}</DialogTitle>
-          <DialogDescription>Ora: {longDate(a.date)} alle {a.start} con {a.barber_name}</DialogDescription>
+          <DialogDescription>{staff ? `${a.client_name} · ` : ""}Ora: {longDate(a.date)} alle {a.start} con {a.barber_name}</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-2">
           {shop.data?.barbers.map((b) => (
@@ -63,7 +65,7 @@ export default function RescheduleDialog({ a, open, onOpenChange }: { a: Appoint
           <Button variant="outline" onClick={() => onOpenChange(false)} data-testid="reschedule-cancel-button">Indietro</Button>
           <Button disabled={!slot || move.isPending} data-testid="reschedule-confirm-button"
             onClick={() => slot && move.mutate({ barber_id: barber, date, start: slot })}>
-            {move.isPending && <Loader2 className="animate-spin" />} Sposta qui
+            {move.isPending && <Loader2 className="animate-spin" />} {slot ? `Sposta alle ${slot}` : "Scegli un orario"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -27,6 +27,18 @@ const localization = {
   formFieldInputPlaceholder__password: "La tua password",
   formFieldAction__forgotPassword: "Password dimenticata?",
   signIn: {
+    emailCode: {
+      title: "Controlla la tua email",
+      subtitle: "Ti abbiamo inviato un codice: guarda anche in Spam / Posta indesiderata",
+      formTitle: "Codice di accesso",
+      resendButton: "Non hai ricevuto il codice? Reinvia email",
+    },
+    forgotPassword: {
+      title: "Reimposta la password",
+      subtitle: "Ti abbiamo inviato un codice: guarda anche in Spam / Posta indesiderata",
+      formTitle: "Codice di verifica",
+      resendButton: "Non hai ricevuto il codice? Reinvia email",
+    },
     start: {
       title: "Accedi",
       subtitle: "Bentornato a {{applicationName}}",
@@ -39,6 +51,7 @@ const localization = {
       actionLink: "Usa un altro metodo",
     },
   },
+  formResendCodeLink: "Reinvia email",
   signUp: {
     start: {
       title: "Crea il tuo account",
@@ -48,9 +61,9 @@ const localization = {
     },
     emailCode: {
       title: "Verifica la tua email",
-      subtitle: "per continuare su {{applicationName}}",
+      subtitle: "Ti abbiamo inviato un codice: controlla anche Spam / Posta indesiderata",
       formTitle: "Codice di verifica",
-      resendButton: "Non hai ricevuto il codice? Invia di nuovo",
+      resendButton: "Non hai ricevuto il codice? Reinvia email",
     },
   },
   userButton: { action__signOut: "Esci", action__manageAccount: "Gestisci account" },

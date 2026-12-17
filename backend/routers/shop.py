@@ -394,7 +394,7 @@ async def reschedule(appt_id: str, body: RescheduleIn, background: BackgroundTas
     service = await load_service(doc["service_id"])
     _, slots = await compute_slots(body.barber_id, service, body.date, exclude_id=appt_id)
     if body.start not in slots:
-        raise HTTPException(status_code=409, detail="Orario non più disponibile")
+        raise HTTPException(status_code=409, detail="Orario non disponibile: è occupato, bloccato o fuori dagli orari di apertura")
     start = to_min(body.start)
     update = {"barber_id": barber["id"], "barber_name": barber["name"], "date": body.date, "start": fmt(start),
               "end": fmt(start + doc["duration_min"]), "rescheduled_at": datetime.now(timezone.utc),
