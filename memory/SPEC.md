@@ -56,7 +56,8 @@ EOF
   Interruttore permanente PushToggle in Profilo/Info (clienti) e Impostazioni → Notifiche (staff).
 - **App nativa** `/app/mobile` (Expo SDK 58): guscio WebView che carica EXPO_PUBLIC_WEB_URL (mobile/.env) + expo-notifications.
   Bridge in `frontend/src/lib/native.ts` (window.__NATIVE__, evento "native-state", postMessage push-request/push-state/open-settings).
-  android.package = it.lofficinadelbarbiere.app; serve `mobile/google-services.json` (Firebase) prima della build Android.
+  android.package = it.lofficinadelbarbiere.app; `mobile/google-services.json` presente (progetto Firebase l-officina-del-barbiere-6dff2, package verificato).
+  EXPO_PUBLIC_WEB_URL = https://barberia-staff.emergent.host (produzione). iOS: niente GoogleService-Info.plist (APNs con chiave .p8 sulla schermata build); login solo email → Sign in with Apple non obbligatorio.
 - **Dove si trovano gli Avvisi**: cliente → Info (sezione "Impostazioni") → "Avvisi · posti liberi" (/avvisami), anche da Profilo e
   Prenotazioni; staff → Impostazioni, prima scheda "Avvisi" (/staff/impostazioni?tab=avvisi), link anche dalla campanella.
 - **Banner posti esauriti** in /prenota/:id: giorno pieno → banner "Avvisami se si libera un posto" (data, barbiere, servizio,

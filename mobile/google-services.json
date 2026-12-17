@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "4464784755",
+    "project_id": "l-officina-del-barbiere-6dff2",
+    "storage_bucket": "l-officina-del-barbiere-6dff2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:4464784755:android:c575cca667e0e6e0200106",
+        "android_client_info": {
+          "package_name": "it.lofficinadelbarbiere.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBpM0ioj2efvLCpGBpATjWAjAmUDuZvDZc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
