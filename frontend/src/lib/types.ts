@@ -44,7 +44,7 @@ export interface Me {
   unread: number;
 }
 export interface ProfileIn { first_name: string; last_name: string; phone: string }
-export interface Availability { date: string; barber_id: string; service_id: string; closed: boolean; slots: string[] }
+export interface Availability { date: string; barber_id: string; service_id: string; closed: boolean; slots: string[]; closed_reason: string | null }
 export type RepeatDays = 7 | 14 | 21 | 28;
 export interface BookingIn {
   service_id: string;
@@ -126,3 +126,9 @@ export interface WaitlistItem extends WaitlistIn {
   id: string; service_name: string | null; barber_name: string | null; notified_count: number; created_at: string;
 }
 export interface RescheduleIn { barber_id: string; date: string; start: string }
+
+// ---- ferie / chiusure / pause (mirrors ClosureIn / Closure) ----
+export interface ClosureIn {
+  barber_id: string | null; date_from: string; date_to: string; start: string | null; end: string | null; reason: string;
+}
+export interface Closure extends ClosureIn { id: string; barber_name: string | null; conflicts: Appointment[] }

@@ -129,17 +129,27 @@ def overlaps(start: int, end: int, busy: list[tuple[int, int]]) -> bool:
     return any(start < b_end and end > b_start for b_start, b_end in busy)
 
 
+async def closures_for(date: str, barber_id: str) -> list[dict]:
+    """Ferie/chiusure/pause that apply to this barber on this date (shop-wide ones included)."""
+    return await db.closures.find(
+        {"is_deleted": False, "date_from": {"$lte": date}, "date_to": {"$gte": date}, "barber_id": {"$in": [None, barber_id]}},
+        {"_id": 0}).to_list(50)
+
+
 async def compute_slots(barber_id: str, service: dict, date: str, exclude_id: str | None = None) -> tuple[bool, list[str]]:
     day = parse_date(date)
     hours = await get_hours()
     ranges = next((d.ranges for d in hours.days if d.weekday == day.weekday()), [])
     if not ranges:
         return True, []
+    blocks = await closures_for(date, barber_id)
+    if any(c.get("start") is None for c in blocks):
+        return True, []
     today = today_iso(TZ)
     if date < today:
         return False, []
     min_start = to_min(now_hhmm()) if date == today else -1
-    busy = await busy_ranges(barber_id, date, exclude_id)
+    busy = await busy_ranges(barber_id, date, exclude_id) + [(to_min(c["start"]), to_min(c["end"])) for c in blocks]
     dur = service["duration_min"]
     slots: list[str] = []
     for r in ranges:
@@ -288,7 +298,11 @@ async def availability(service_id: str, barber_id: str, date: str = Query(patter
     await load_barber(barber_id)
     service = await load_service(service_id)
     closed, slots = await compute_slots(barber_id, service, date, exclude)
-    return Availability(date=date, barber_id=barber_id, service_id=service_id, closed=closed, slots=slots)
+    reason = None
+    if closed:
+        whole = [c for c in await closures_for(date, barber_id) if c.get("start") is None]
+        reason = (whole[0].get("reason") or "Chiuso") if whole else None
+    return Availability(date=date, barber_id=barber_id, service_id=service_id, closed=closed, slots=slots, closed_reason=reason)
 
 
 # ---------- me ----------

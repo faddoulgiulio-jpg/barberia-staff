@@ -70,3 +70,13 @@ EOF
 - **Elimina account**: riquadro rosso in Profilo con conferma scrivendo ELIMINA; voce "Elimina account" anche in Info → Impostazioni
   (/profilo?elimina=1 apre direttamente la conferma).
 - Banner "Avvisami" SOLO nella schermata prenotazione: sotto gli orari del giorno scelto (sempre), al posto degli orari se il giorno è pieno, e per una fascia piena (non per fasce già passate oggi). Rimosso dalla Home.
+
+## Ferie, chiusure e pause (v5)
+- Collezione `closures` {id, barber_id|null (= tutta la barberia), date_from, date_to (compreso), start/end|null (= giorno intero),
+  reason, is_deleted}. API staff: GET/POST /api/staff/closures, DELETE /api/staff/closures/{id} (soft delete).
+- `compute_slots` esclude i blocchi: giorno intero → giorno chiuso (Availability.closed_reason = motivo), fascia → orari occupati.
+  Di conseguenza niente prenotazioni clienti e niente avvisi lista d'attesa in quei periodi. Lo staff può comunque inserire a mano.
+- Appuntamenti già presi NON vengono toccati: arrivano come `conflicts` (in risposta alla creazione e nella lista) e lo staff
+  decide se annullarli (il cliente riceve la notifica "client_change") o tenerli.
+- UI: Impostazioni → "Ferie e pause" (/staff/impostazioni?tab=ferie); Agenda → pulsante "Blocca" (giorno già impostato),
+  blocchi tratteggiati nelle colonne e riepilogo sopra la griglia.

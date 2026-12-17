@@ -5,6 +5,7 @@ import { ImagePlus, Loader2, Pencil, Plus, Save, Trash2, X } from "lucide-react"
 import { toast } from "sonner";
 import StaffLayout from "@/components/StaffLayout";
 import NotifSettingsTab from "@/components/NotifSettingsTab";
+import ClosuresTab from "@/components/Closures";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -336,7 +337,7 @@ function StaffUsersTab() {
   );
 }
 
-const TAB_IDS = ["avvisi", "servizi", "foto", "barbieri", "orari", "contatti", "colori", "staff"];
+const TAB_IDS = ["avvisi", "ferie", "servizi", "foto", "barbieri", "orari", "contatti", "colori", "staff"];
 
 export default function StaffSettings() {
   const [params] = useSearchParams();
@@ -346,6 +347,7 @@ export default function StaffSettings() {
       <Tabs key={params.get("tab") ?? ""} defaultValue={TAB_IDS.includes(params.get("tab") ?? "") ? params.get("tab")! : "servizi"}>
         <TabsList className="no-scrollbar mb-4 max-w-full justify-start overflow-x-auto" data-testid="settings-tabs">
           <TabsTrigger value="avvisi" data-testid="settings-tab-notifications">Avvisi</TabsTrigger>
+          <TabsTrigger value="ferie" data-testid="settings-tab-closures">Ferie e pause</TabsTrigger>
           <TabsTrigger value="servizi" data-testid="settings-tab-services">Servizi</TabsTrigger>
           <TabsTrigger value="foto" data-testid="settings-tab-media">Foto e logo</TabsTrigger>
           <TabsTrigger value="barbieri" data-testid="settings-tab-barbers">Barbieri</TabsTrigger>
@@ -374,6 +376,7 @@ export default function StaffSettings() {
         </TabsContent>
         <TabsContent value="orari">{shop.data && <HoursEditor hours={shop.data.hours} />}</TabsContent>
         <TabsContent value="contatti">{shop.data && <ContactsTab initial={shop.data.contacts} />}</TabsContent>
+        <TabsContent value="ferie"><ClosuresTab /></TabsContent>
         <TabsContent value="avvisi"><NotifSettingsTab /></TabsContent>
         <TabsContent value="colori">{shop.data && <ColorsTab initial={shop.data.theme} />}</TabsContent>
         <TabsContent value="staff"><StaffUsersTab /></TabsContent>

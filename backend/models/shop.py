@@ -110,6 +110,7 @@ class Availability(BaseModel):
     service_id: str
     closed: bool
     slots: list[str]
+    closed_reason: Optional[str] = None
 
 
 class BookingIn(BaseModel):
@@ -320,3 +321,29 @@ class RescheduleIn(BaseModel):
     barber_id: str
     date: str = Field(pattern=DATE)
     start: str = Field(pattern=HHMM)
+
+
+# ---------- ferie, chiusure e pause ----------
+class ClosureIn(BaseModel):
+    barber_id: Optional[str] = None  # None = tutta la barberia
+    date_from: str = Field(pattern=DATE)
+    date_to: str = Field(pattern=DATE)
+    start: Optional[str] = Field(default=None, pattern=HHMM)  # None = giorno intero
+    end: Optional[str] = Field(default=None, pattern=HHMM)
+    reason: str = Field(default="", max_length=60)
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.date_from > self.date_to:
+            raise ValueError("La data di fine deve essere uguale o successiva all'inizio")
+        if (self.start is None) != (self.end is None):
+            raise ValueError("Indica sia l'ora di inizio che di fine, oppure nessuna per il giorno intero")
+        if self.start and self.end and self.start >= self.end:
+            raise ValueError("L'ora di inizio deve essere prima della fine")
+        return self
+
+
+class Closure(ClosureIn):
+    id: str
+    barber_name: Optional[str] = None
+    conflicts: list[Appointment] = Field(default_factory=list)  # appuntamenti già presi nel periodo bloccato

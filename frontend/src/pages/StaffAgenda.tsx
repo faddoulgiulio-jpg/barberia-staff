@@ -1,7 +1,8 @@
 import { useSearchParams } from "react-router-dom";
+import { ClosureDialog, ClosureRow, useClosures } from "@/components/Closures";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, Gift, Loader2, Phone, Plus, RefreshCw, Repeat, Ticket, Trash2, UserX } from "lucide-react";
+import { BadgeCheck, CalendarOff, Gift, Loader2, Phone, Plus, RefreshCw, Repeat, Ticket, Trash2, UserX } from "lucide-react";
 import { toast } from "sonner";
 import StaffLayout from "@/components/StaffLayout";
 import DayStrip from "@/components/DayStrip";
@@ -224,6 +225,9 @@ export default function StaffAgenda() {
   const date = picked || today;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [detail, setDetail] = useState<Appointment | null>(null);
+  const [blocking, setBlocking] = useState(false);
+  const closures = useClosures();
+  const dayBlocks = (closures.data ?? []).filter((c) => c.date_from <= date && c.date_to >= date);
 
   const agenda = useQuery({
     queryKey: ["agenda", date],
@@ -261,6 +265,9 @@ export default function StaffAgenda() {
           <Button variant="outline" size="icon-lg" aria-label="Aggiorna" onClick={() => void agenda.refetch()} data-testid="agenda-refresh-button">
             <RefreshCw className={cn(agenda.isFetching && "animate-spin")} />
           </Button>
+          <Button variant="outline" size="lg" className="h-11" onClick={() => setBlocking(true)} data-testid="agenda-block-button" disabled={!shop.data}>
+            <CalendarOff /> Blocca
+          </Button>
           <Button size="lg" className="h-11" onClick={() => setDraft({ barber_id: barbers[0]?.id ?? "", start: ranges[0]?.start ?? "09:00" })}
             data-testid="agenda-new-appointment-button" disabled={!shop.data}>
             <Plus /> Nuovo
@@ -268,6 +275,11 @@ export default function StaffAgenda() {
         </div>
       </div>
 
+      {dayBlocks.length > 0 && (
+        <ul className="mt-4 grid gap-2 sm:grid-cols-2" data-testid="agenda-day-closures">
+          {dayBlocks.map((c) => <ClosureRow key={c.id} c={{ ...c, conflicts: c.conflicts.filter((a) => a.date === date) }} compact />)}
+        </ul>
+      )}
       <div className="mt-4 overflow-clip rounded-2xl border bg-background" data-testid="agenda-grid">
         <div className="sticky top-16 z-10 grid grid-cols-[52px_1fr_1fr] border-b bg-surface-container sm:grid-cols-[64px_1fr_1fr]">
           <div />
@@ -301,6 +313,16 @@ export default function StaffAgenda() {
                       !isOpen(m) && "bg-[repeating-linear-gradient(135deg,transparent_0_7px,rgb(255_255_255/0.08)_7px_9px)]")}
                     style={{ top: (m - dayStart) * PX, height: STEP * PX }} />
                 ))}
+                {dayBlocks.filter((c) => !c.barber_id || c.barber_id === b.id).map((c) => {
+                  const s = c.start ? toMin(c.start) : dayStart, e = c.end ? toMin(c.end) : dayEnd;
+                  return (
+                    <div key={c.id} data-testid={`agenda-closure-${b.id}-${c.id}`}
+                      className="pointer-events-none absolute inset-x-0 z-0 flex items-start justify-center border-y border-primary/40 bg-[repeating-linear-gradient(135deg,color-mix(in_oklab,var(--primary)_18%,transparent)_0_8px,transparent_8px_14px)] pt-1"
+                      style={{ top: (Math.max(s, dayStart) - dayStart) * PX, height: (Math.min(e, dayEnd) - Math.max(s, dayStart)) * PX }}>
+                      <span className="rounded-full bg-background/90 px-2 py-0.5 text-[11px] font-semibold text-primary">{c.reason || (c.start ? "Pausa" : "Chiuso")}</span>
+                    </div>
+                  );
+                })}
                 {appts.filter((a) => a.barber_id === b.id).map((a) => {
                   const top = (toMin(a.start) - dayStart) * PX;
                   const h = Math.max((toMin(a.end) - toMin(a.start)) * PX - 3, 24);
@@ -326,6 +348,7 @@ export default function StaffAgenda() {
 
       <NewAppointmentDialog date={date} draft={draft} onClose={() => setDraft(null)} />
       <DetailDialog appt={detail} onClose={() => setDetail(null)} />
+      {blocking && <ClosureDialog open={blocking} onOpenChange={setBlocking} initial={{ date_from: date, date_to: date }} />}
     </StaffLayout>
   );
 }

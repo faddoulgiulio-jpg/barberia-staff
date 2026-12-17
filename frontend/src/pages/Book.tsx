@@ -155,7 +155,7 @@ export default function Book() {
             {avail.isPending && <div className="grid grid-cols-4 gap-2">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-12 animate-pulse rounded-xl bg-muted" />)}</div>}
             {avail.isError && <p className="rounded-xl border p-4 text-sm text-muted-foreground">Orari non disponibili al momento.</p>}
             {avail.data?.closed && (
-              <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground" data-testid="slots-closed">Siamo chiusi in questo giorno.</p>
+              <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground" data-testid="slots-closed">{avail.data.closed_reason ? `${avail.data.closed_reason}: ${barber?.name ?? ""} non è disponibile in questo giorno.` : "Siamo chiusi in questo giorno."}</p>
             )}
             {avail.data && !avail.data.closed && slots.length === 0 && (
               <div className="space-y-3" data-testid="slots-empty">
