@@ -3,7 +3,7 @@ import { BellRing, Loader2, Share } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { isNativeApp, postNative } from "@/lib/native";
-import { BANNER_DONE_KEY, enablePush, pushStatus, type PushStatus } from "@/lib/push";
+import { BANNER_DONE_KEY, enablePush, permissionGranted, pushStatus, syncPush, watchPermission, type PushStatus } from "@/lib/push";
 import { cn } from "@/lib/utils";
 
 /** Banner shown only until the user grants notification permission; then it never comes back
@@ -11,16 +11,24 @@ import { cn } from "@/lib/utils";
 export default function PushCard({ text, className }: { text: string; className?: string }) {
   const [status, setStatus] = useState<PushStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  const [hidden, setHidden] = useState(() => localStorage.getItem(BANNER_DONE_KEY) === "1" || permissionGranted());
   useEffect(() => {
     let alive = true;
-    void pushStatus().then((s) => {
-      if (!alive) return;
-      if (s === "on") localStorage.setItem(BANNER_DONE_KEY, "1");
-      setStatus(s);
-    }).catch(() => alive && setStatus("unsupported"));
-    return () => { alive = false; };
+    const check = () => {
+      if (permissionGranted()) {
+        // Consent given (button, system dialog or browser settings): hide right away, for good.
+        localStorage.setItem(BANNER_DONE_KEY, "1");
+        setHidden(true);
+        void syncPush().catch(() => undefined);
+        return;
+      }
+      void pushStatus().then((s) => alive && setStatus(s)).catch(() => alive && setStatus("unsupported"));
+    };
+    check();
+    const off = watchPermission(check);
+    return () => { alive = false; off(); };
   }, []);
-  if (!status || status === "on" || status === "unsupported" || localStorage.getItem(BANNER_DONE_KEY) === "1") return null;
+  if (hidden || !status || status === "on" || status === "unsupported") return null;
   const denied = status === "denied";
   return (
     <div className={cn("rounded-2xl border border-primary/30 bg-primary-container p-4 animate-rise", className)} data-testid="push-card">
@@ -41,7 +49,7 @@ export default function PushCard({ text, className }: { text: string; className?
             setBusy(true);
             try {
               const r = await enablePush();
-              if (r === "ok") { localStorage.setItem(BANNER_DONE_KEY, "1"); setStatus("on"); toast.success("Notifiche attivate"); }
+              if (r === "ok" || permissionGranted()) { localStorage.setItem(BANNER_DONE_KEY, "1"); setHidden(true); toast.success("Notifiche attivate"); }
               else if (r === "denied") { setStatus(await pushStatus()); toast.error("Permesso negato: abilita le notifiche nelle impostazioni"); }
               else toast.error("Questo dispositivo non supporta le notifiche");
             } catch { toast.error("Impossibile attivare le notifiche"); }

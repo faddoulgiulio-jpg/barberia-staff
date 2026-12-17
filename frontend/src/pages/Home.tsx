@@ -51,17 +51,6 @@ export default function Home() {
         )}
 
         {me.data && <PushCard className="mt-6" text="Ricevi il promemoria il giorno prima e 30 minuti prima." />}
-        {me.data && (
-          <Link to="/avvisami" data-testid="home-waitlist-link"
-            className="mt-4 flex items-center gap-3 rounded-2xl bg-card px-4 py-3 transition-colors hover:bg-surface-container">
-            <BellRing className="size-5 shrink-0 text-primary" />
-            <div className="min-w-0 flex-1 text-sm">
-              <p className="font-semibold">Avvisami se si libera un posto</p>
-              <p className="text-muted-foreground">Scegli giorni e orari: ti mandiamo una notifica appena qualcuno disdice.</p>
-            </div>
-            <ChevronRight className="size-4" />
-          </Link>
-        )}
         <section className="mt-8" data-testid="services-section">
           {shop.isPending && <div className="space-y-3">{[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-xl bg-muted" />)}</div>}
           {shop.isError && <p className="rounded-xl border p-4 text-sm text-muted-foreground">Servizi non disponibili al momento.</p>}
@@ -81,6 +70,15 @@ export default function Home() {
             ))}
           </ul>
         </section>
+        <Link to="/avvisami" data-testid="home-waitlist-link"
+            className="mt-8 flex items-center gap-3 rounded-2xl bg-card px-4 py-3 transition-colors hover:bg-surface-container">
+            <BellRing className="size-5 shrink-0 text-primary" />
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="font-semibold">Avvisami se si libera un posto</p>
+              <p className="text-muted-foreground">Scegli giorni e orari: ti mandiamo una notifica appena qualcuno disdice.</p>
+            </div>
+            <ChevronRight className="size-4" />
+          </Link>
       </div>
     </ClientLayout>
   );

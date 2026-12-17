@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { BellRing, ChevronRight, Loader2, LogOut, Trash2 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import ClientLayout from "@/components/ClientLayout";
 import PushToggle from "@/components/PushToggle";
@@ -14,7 +16,10 @@ import { errMsg, useMe } from "@/lib/shop";
 
 export default function Profile() {
   const me = useMe();
-  const [confirm, setConfirm] = useState(false);
+  const [params] = useSearchParams();
+  const [confirm, setConfirmRaw] = useState(params.get("elimina") === "1");
+  const [typed, setTyped] = useState("");
+  const setConfirm = (o: boolean) => { setConfirmRaw(o); if (!o) setTyped(""); };
   const del = useMutation({
     mutationFn: () => apiDelete<void>("/me"),
     onSuccess: async () => {
@@ -41,9 +46,13 @@ export default function Profile() {
       <Button variant="outline" size="lg" className="mt-6 h-12 w-full" onClick={() => void endSession("/")} data-testid="profile-signout-button">
         <LogOut /> Esci
       </Button>
-      <Button variant="ghost" className="mt-3 w-full text-destructive hover:text-destructive" onClick={() => setConfirm(true)} data-testid="profile-delete-account-button">
-        <Trash2 /> Elimina account
-      </Button>
+      <section id="elimina" className="mt-8 rounded-2xl border border-destructive/40 bg-error-container/40 p-4" data-testid="profile-delete-section">
+        <p className="font-semibold text-destructive">Elimina account</p>
+        <p className="mt-1 text-sm text-muted-foreground">Cancella per sempre profilo, tessera fedeltà, avvisi e messaggi e annulla i tuoi appuntamenti futuri.</p>
+        <Button variant="destructive" size="lg" className="mt-4 h-12 w-full" onClick={() => setConfirm(true)} data-testid="profile-delete-account-button">
+          <Trash2 /> Elimina account
+        </Button>
+      </section>
 
       <Dialog open={confirm} onOpenChange={setConfirm}>
         <DialogContent data-testid="delete-account-dialog">
@@ -53,9 +62,13 @@ export default function Profile() {
               Verranno annullati i tuoi appuntamenti futuri e cancellati profilo, tessera fedeltà e messaggi. L'operazione non si può annullare.
             </DialogDescription>
           </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="del-confirm">Per confermare scrivi <strong>ELIMINA</strong></Label>
+            <Input id="del-confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" data-testid="delete-account-confirm-input" />
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirm(false)} data-testid="delete-account-cancel-button">Annulla</Button>
-            <Button variant="destructive" disabled={del.isPending} onClick={() => del.mutate()} data-testid="delete-account-confirm-button">
+            <Button variant="destructive" disabled={del.isPending || typed.trim().toUpperCase() !== "ELIMINA"} onClick={() => del.mutate()} data-testid="delete-account-confirm-button">
               {del.isPending && <Loader2 className="animate-spin" />} Elimina definitivamente
             </Button>
           </DialogFooter>

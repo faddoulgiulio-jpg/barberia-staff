@@ -30,11 +30,11 @@ export default function App() {
         <Route path="/" element={<Gate mode="public"><Home /></Gate>} />
         <Route path="/prenota/:serviceId" element={<Gate mode="public"><Book /></Gate>} />
         <Route path="/info" element={<Gate mode="public"><InfoPage /></Gate>} />
-        <Route path="/appuntamenti" element={<Gate><MyBookings /></Gate>} />
-        <Route path="/avvisami" element={<Gate><Waitlist /></Gate>} />
-        <Route path="/tessera" element={<Gate><Loyalty /></Gate>} />
-        <Route path="/messaggi" element={<Gate><Messages /></Gate>} />
-        <Route path="/profilo" element={<Gate><Profile /></Gate>} />
+        <Route path="/appuntamenti" element={<Gate guestText="Accedi per vedere e gestire le tue prenotazioni"><MyBookings /></Gate>} />
+        <Route path="/avvisami" element={<Gate guestText="Accedi per salvare un avviso sui posti liberi"><Waitlist /></Gate>} />
+        <Route path="/tessera" element={<Gate guestText="Accedi per raccogliere i bollini della tessera fedeltà"><Loyalty /></Gate>} />
+        <Route path="/messaggi" element={<Gate guestText="Accedi per leggere i messaggi della barberia"><Messages /></Gate>} />
+        <Route path="/profilo" element={<Gate guestText="Accedi per gestire il tuo profilo"><Profile /></Gate>} />
         <Route path="/staff" element={<Gate mode="staff"><StaffAgenda /></Gate>} />
         <Route path="/staff/clienti" element={<Gate mode="staff"><StaffClients /></Gate>} />
         <Route path="/staff/messaggi" element={<Gate mode="staff"><StaffMessages /></Gate>} />

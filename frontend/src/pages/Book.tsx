@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import ClientLayout from "@/components/ClientLayout";
 import DayStrip from "@/components/DayStrip";
 import RepeatPicker from "@/components/RepeatPicker";
+import { ProfileForm } from "@/components/auth/RequireAuth";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -195,6 +196,14 @@ export default function Book() {
                 <Link to={`/sign-in?redirect_url=${back}`} className={buttonVariants({ variant: "outline" })} data-testid="booking-signin-link">Ho già un account</Link>
                 <Link to={`/sign-up?redirect_url=${back}`} className={buttonVariants()} data-testid="booking-signup-link">Registrati</Link>
               </DialogFooter>
+            </>
+          ) : me.data.role !== "staff" && !me.data.profile_complete ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>Ultimo passo</DialogTitle>
+                <DialogDescription>Nome, cognome e telefono servono per confermare l'appuntamento.</DialogDescription>
+              </DialogHeader>
+              <ProfileForm me={me.data} submitLabel="Continua con la prenotazione" />
             </>
           ) : (
             <>

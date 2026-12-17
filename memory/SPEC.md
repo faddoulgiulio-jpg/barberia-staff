@@ -62,3 +62,11 @@ EOF
 - **Banner posti esauriti** in /prenota/:id: giorno pieno → banner "Avvisami se si libera un posto" (data, barbiere, servizio,
   tutto il giorno); solo mattina o solo pomeriggio pieni → banner per quella fascia. Apre /avvisami?nuovo=1&data=&da=&a=&servizio=&barbiere=
   con il modulo già compilato.
+- **Navigazione libera (v4)**: tutte le pagine pubbliche si aprono senza account e senza obbligo di completare il profilo.
+  Pagine personali (/appuntamenti, /tessera, /messaggi, /profilo, /avvisami) per gli ospiti mostrano un invito ad accedere
+  DENTRO l'app (barra in basso visibile). Nome/cognome/telefono vengono chiesti nel dialog di conferma prenotazione.
+- **Banner notifiche**: sparisce subito appena il permesso è concesso (pulsante, finestra di sistema o impostazioni), anche
+  senza ricaricare (eventi native-state, permissions change, visibilitychange); poi non torna più.
+- **Elimina account**: riquadro rosso in Profilo con conferma scrivendo ELIMINA; voce "Elimina account" anche in Info → Impostazioni
+  (/profilo?elimina=1 apre direttamente la conferma).
+- Home: card "Avvisami se si libera un posto" in fondo, sotto i servizi.

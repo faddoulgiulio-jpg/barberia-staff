@@ -18,6 +18,30 @@ function urlB64ToUint8Array(b64: string) {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
 
+/** True once the browser/phone permission is granted, regardless of whether the subscription was saved yet. */
+export function permissionGranted(): boolean {
+  if (isNativeApp()) return nativeState()?.permission === "granted";
+  return pushSupported() && Notification.permission === "granted";
+}
+
+/** Calls cb whenever the notification permission may have changed (native event, browser permission change, tab refocus). */
+export function watchPermission(cb: () => void): () => void {
+  const offs: (() => void)[] = [];
+  const onNative = () => cb();
+  window.addEventListener("native-state", onNative);
+  offs.push(() => window.removeEventListener("native-state", onNative));
+  const onVis = () => { if (document.visibilityState === "visible") cb(); };
+  document.addEventListener("visibilitychange", onVis);
+  offs.push(() => document.removeEventListener("visibilitychange", onVis));
+  if (!isNativeApp() && navigator.permissions?.query) {
+    void navigator.permissions.query({ name: "notifications" as PermissionName }).then((st) => {
+      st.addEventListener("change", cb);
+      offs.push(() => st.removeEventListener("change", cb));
+    }).catch(() => undefined);
+  }
+  return () => offs.forEach((f) => f());
+}
+
 export async function currentSubscription() {
   if (!pushSupported()) return null;
   const reg = await navigator.serviceWorker.getRegistration("/");

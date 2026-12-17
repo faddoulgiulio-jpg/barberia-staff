@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Bell, BellRing, ChevronRight, Settings2, Clock, Instagram, LayoutGrid, LogIn, MapPin, MessageCircle, Phone, UserRound } from "lucide-react";
+import { Bell, BellRing, ChevronRight, Settings2, Trash2, Clock, Instagram, LayoutGrid, LogIn, MapPin, MessageCircle, Phone, UserRound } from "lucide-react";
 import ClientLayout from "@/components/ClientLayout";
 import PushToggle from "@/components/PushToggle";
 import { useMe, useShop, WEEKDAYS } from "@/lib/shop";
@@ -27,6 +27,7 @@ export default function InfoPage() {
               <RowLink to="/avvisami" icon={BellRing} label="Avvisi · posti liberi" testid="info-alerts-link" />
               <RowLink to="/profilo" icon={UserRound} label="Il mio profilo" testid="info-profile-link" />
               <RowLink to="/messaggi" icon={Bell} label={`Messaggi${me.data.unread ? ` (${me.data.unread} nuovi)` : ""}`} testid="info-messages-link" />
+              {me.data.role !== "staff" && <RowLink to="/profilo?elimina=1" icon={Trash2} label="Elimina account" testid="info-delete-account-link" />}
               {me.data.role === "staff" && <RowLink to="/staff" icon={LayoutGrid} label="Area staff" testid="info-staff-link" />}
               {me.data.role === "staff" && <RowLink to="/staff/impostazioni?tab=avvisi" icon={Settings2} label="Gestione notifiche (staff)" testid="info-staff-notifications-link" />}
             </>

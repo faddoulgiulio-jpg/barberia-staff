@@ -8,6 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import Logo from "@/components/Logo";
+import ClientLayout from "@/components/ClientLayout";
 import { apiPut } from "@/lib/api";
 import { endSession } from "@/lib/session";
 import { errMsg, useMe } from "@/lib/shop";
@@ -79,7 +80,7 @@ export function FullLoader() {
 }
 
 export function SignInPrompt({ text = "Accedi o registrati per continuare." }: { text?: string }) {
-  const back = encodeURIComponent(window.location.pathname);
+  const back = encodeURIComponent(window.location.pathname + window.location.search);
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center px-6 text-center animate-rise" data-testid="signin-prompt">
       <Logo />
@@ -97,17 +98,38 @@ export function SignInPrompt({ text = "Accedi o registrati per continuare." }: {
 type Mode = "public" | "auth" | "staff";
 
 /** public: guests welcome; auth: sign-in needed; staff: staff role only. Signed-in clients must finish their profile. */
-export default function Gate({ mode = "auth", children }: { mode?: Mode; children: React.ReactNode }) {
+/** Guests keep the bottom navigation: they can keep exploring and sign in only when they want to. */
+function GuestPrompt({ text }: { text: string }) {
+  const back = encodeURIComponent(window.location.pathname + window.location.search);
+  return (
+    <ClientLayout>
+      <div className="flex flex-col items-center px-2 py-10 text-center animate-rise" data-testid="signin-prompt">
+        <span className="grid size-12 place-items-center rounded-full bg-primary-container text-primary"><Lock className="size-5" /></span>
+        <p className="mt-4 text-lg font-medium" data-testid="signin-prompt-text">{text}</p>
+        <p className="mt-1 text-sm text-muted-foreground">Servizi, prezzi, orari e barbieri li puoi vedere senza account.</p>
+        <div className="mt-6 grid w-full gap-3">
+          <Link to={`/sign-up?redirect_url=${back}`} className={buttonVariants({ size: "lg", className: "h-12" })} data-testid="prompt-signup-link">Registrati</Link>
+          <Link to={`/sign-in?redirect_url=${back}`} className={buttonVariants({ size: "lg", variant: "outline", className: "h-12" })} data-testid="prompt-signin-link">Ho già un account</Link>
+          <Link to="/" className="mt-2 text-sm text-muted-foreground hover:text-foreground" data-testid="prompt-home-link">Continua a guardare l'app</Link>
+        </div>
+      </div>
+    </ClientLayout>
+  );
+}
+
+export default function Gate({ mode = "auth", children, guestText = "Accedi o registrati per continuare." }:
+  { mode?: Mode; children: React.ReactNode; guestText?: string }) {
   const { isSignedIn } = useAuth();
   const me = useMe();
   if (!isSignedIn) {
     if (mode === "public") return <>{children}</>;
     if (mode === "staff") return <Navigate to="/sign-in" replace />;
-    return <SignInPrompt />;
+    return <GuestPrompt text={guestText} />;
   }
+  // Public pages never block on the profile: completing it is asked only when confirming a booking.
+  if (mode === "public") return <>{children}</>;
   if (me.isPending) return <FullLoader />;
   if (me.isError) {
-    if (mode === "public") return <>{children}</>;
     return (
       <div className="mx-auto max-w-md px-5 py-16 text-center" data-testid="auth-error">
         <Logo size="sm" className="mb-6 justify-center" />
