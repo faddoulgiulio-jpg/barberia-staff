@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ImagePlus, Loader2, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import StaffLayout from "@/components/StaffLayout";
+import NotifSettingsTab from "@/components/NotifSettingsTab";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -345,6 +346,7 @@ export default function StaffSettings() {
           <TabsTrigger value="barbieri" data-testid="settings-tab-barbers">Barbieri</TabsTrigger>
           <TabsTrigger value="orari" data-testid="settings-tab-hours">Orari</TabsTrigger>
           <TabsTrigger value="contatti" data-testid="settings-tab-contacts">Contatti</TabsTrigger>
+          <TabsTrigger value="notifiche" data-testid="settings-tab-notifications">Notifiche</TabsTrigger>
           <TabsTrigger value="colori" data-testid="settings-tab-colors">Colori</TabsTrigger>
           <TabsTrigger value="staff" data-testid="settings-tab-staff">Staff</TabsTrigger>
         </TabsList>
@@ -368,6 +370,7 @@ export default function StaffSettings() {
         </TabsContent>
         <TabsContent value="orari">{shop.data && <HoursEditor hours={shop.data.hours} />}</TabsContent>
         <TabsContent value="contatti">{shop.data && <ContactsTab initial={shop.data.contacts} />}</TabsContent>
+        <TabsContent value="notifiche"><NotifSettingsTab /></TabsContent>
         <TabsContent value="colori">{shop.data && <ColorsTab initial={shop.data.theme} />}</TabsContent>
         <TabsContent value="staff"><StaffUsersTab /></TabsContent>
       </Tabs>

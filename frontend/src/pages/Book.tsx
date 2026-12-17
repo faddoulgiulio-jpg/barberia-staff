@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, Gift, Loader2, Moon, Sun } from "lucide-react";
 import { toast } from "sonner";
@@ -21,9 +21,13 @@ export default function Book() {
   const shop = useShop();
   const me = useMe();
   const service = shop.data?.services.find((s) => s.id === serviceId);
-  const [barberId, setBarberId] = useState("");
-  const [date, setDate] = useState("");
+  // ?data=&barbiere=&ora= arrive from the "posto libero" notification: preselect and open that slot.
+  const [params] = useSearchParams();
+  const wantedTime = params.get("ora");
+  const [barberId, setBarberId] = useState(params.get("barbiere") ?? "");
+  const [date, setDate] = useState(/^\d{4}-\d{2}-\d{2}$/.test(params.get("data") ?? "") ? params.get("data")! : "");
   const [slot, setSlot] = useState<string | null>(null);
+  const handledLink = useRef(false);
   const [notes, setNotes] = useState("");
   const [repeat, setRepeat] = useState<{ every: RepeatDays | null; count: number }>({ every: null, count: 1 });
 
@@ -60,6 +64,12 @@ export default function Book() {
   });
 
   const slots = avail.data?.slots ?? [];
+  useEffect(() => {
+    if (!wantedTime || handledLink.current || !avail.data) return;
+    handledLink.current = true;
+    if (avail.data.slots.includes(wantedTime)) setSlot(wantedTime);
+    else toast.error("Peccato, questo posto è già stato preso. Guarda gli altri orari liberi.");
+  }, [wantedTime, avail.data]);
   const groups = [
     { label: "Mattina", icon: Sun, items: slots.filter((s) => s < "13:30") },
     { label: "Pomeriggio", icon: Moon, items: slots.filter((s) => s >= "13:30") },
@@ -129,6 +139,9 @@ export default function Book() {
             {avail.data && !avail.data.closed && slots.length === 0 && (
               <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground" data-testid="slots-empty">
                 Nessun orario libero con {barber?.name}. Prova un altro giorno o l'altro barbiere.
+                <Link to="/avvisami" className="mt-3 block font-medium text-primary underline-offset-4 hover:underline" data-testid="slots-waitlist-link">
+                  Avvisami se si libera un posto
+                </Link>
               </p>
             )}
             {groups.map((g) => g.items.length ? (

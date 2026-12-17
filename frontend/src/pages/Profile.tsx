@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Loader2, LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import ClientLayout from "@/components/ClientLayout";
+import PushToggle from "@/components/PushToggle";
 import { ProfileForm } from "@/components/auth/RequireAuth";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -28,6 +29,7 @@ export default function Profile() {
           <ProfileForm me={me.data} submitLabel="Salva modifiche" />
         </div>
       )}
+      <PushToggle className="mt-6" />
       <Button variant="outline" size="lg" className="mt-6 h-12 w-full" onClick={() => void endSession("/")} data-testid="profile-signout-button">
         <LogOut /> Esci
       </Button>

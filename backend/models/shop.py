@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
 DATE = r"^\d{4}-\d{2}-\d{2}$"
@@ -181,7 +181,7 @@ class PushUnsubIn(BaseModel):
 
 class StaffNotice(BaseModel):
     id: str
-    kind: Literal["prenotazione", "disdetta"]
+    kind: Literal["prenotazione", "disdetta", "spostamento"]
     text: str
     appointment_id: str
     date: str
@@ -251,3 +251,72 @@ class Message(BaseModel):
     title: str
     body: str
     created_at: datetime
+
+
+# ---------- notification settings (staff panel) ----------
+class NotifSetting(BaseModel):
+    key: str
+    label: str
+    audience: Literal["staff", "cliente"]
+    description: str
+    enabled: bool
+    title: str
+    body: str
+    offset_min: Optional[int] = None  # reminders only: minutes before the appointment
+    offset_range: Optional[list[int]] = None  # [min, max] allowed for offset_min
+    variables: list[str]
+
+
+class NotifSettingIn(BaseModel):
+    enabled: bool
+    title: str = Field(min_length=1, max_length=80)
+    body: str = Field(min_length=1, max_length=240)
+    offset_min: Optional[int] = None
+
+
+class NotifTestResult(BaseModel):
+    web: int
+    native: int
+    title: str
+    body: str
+
+
+class NativePushIn(BaseModel):
+    platform: Literal["ios", "android"]
+    device_token: str = Field(min_length=10, max_length=4096)
+
+
+class NativePushOut(BaseModel):
+    device_token: str = Field(max_length=4096)
+
+
+# ---------- waitlist ("Avvisami se si libera un posto") ----------
+class WaitlistIn(BaseModel):
+    dates: list[Annotated[str, Field(pattern=DATE)]] = Field(default_factory=list, max_length=31)
+    weekdays: list[Annotated[int, Field(ge=0, le=6)]] = Field(default_factory=list, max_length=7)
+    time_from: str = Field(pattern=HHMM)
+    time_to: str = Field(pattern=HHMM)
+    service_id: Optional[str] = None
+    barber_id: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _check(self):
+        if not self.dates and not self.weekdays:
+            raise ValueError("Scegli almeno un giorno")
+        if self.time_from >= self.time_to:
+            raise ValueError("L'orario 'da' deve essere prima di 'a'")
+        return self
+
+
+class WaitlistItem(WaitlistIn):
+    id: str
+    service_name: Optional[str] = None
+    barber_name: Optional[str] = None
+    notified_count: int = 0
+    created_at: datetime
+
+
+class RescheduleIn(BaseModel):
+    barber_id: str
+    date: str = Field(pattern=DATE)
+    start: str = Field(pattern=HHMM)

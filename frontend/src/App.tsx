@@ -3,6 +3,8 @@ import { Toaster } from "@/components/ui/sonner";
 import ClerkAuthProvider from "@/components/auth/ClerkAuthProvider";
 import Gate from "@/components/auth/RequireAuth";
 import ThemeApplier from "@/components/ThemeApplier";
+import PushSync from "@/components/PushSync";
+import Waitlist from "@/pages/Waitlist";
 import Home from "@/pages/Home";
 import Book from "@/pages/Book";
 import MyBookings from "@/pages/MyBookings";
@@ -21,6 +23,7 @@ export default function App() {
   return (
     <ClerkAuthProvider>
       <ThemeApplier />
+      <PushSync />
       <Routes>
         <Route path="/sign-in/*" element={<SignInPage />} />
         <Route path="/sign-up/*" element={<SignUpPage />} />
@@ -28,6 +31,7 @@ export default function App() {
         <Route path="/prenota/:serviceId" element={<Gate mode="public"><Book /></Gate>} />
         <Route path="/info" element={<Gate mode="public"><InfoPage /></Gate>} />
         <Route path="/appuntamenti" element={<Gate><MyBookings /></Gate>} />
+        <Route path="/avvisami" element={<Gate><Waitlist /></Gate>} />
         <Route path="/tessera" element={<Gate><Loyalty /></Gate>} />
         <Route path="/messaggi" element={<Gate><Messages /></Gate>} />
         <Route path="/profilo" element={<Gate><Profile /></Gate>} />

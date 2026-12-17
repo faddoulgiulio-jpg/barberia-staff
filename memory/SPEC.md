@@ -33,3 +33,27 @@ EOF
 - Web push (PWA: public/sw.js + manifest.webmanifest; VAPID keys in backend/.env; pywebpush). POST /api/push/subscribe. Staff get push on book/cancel, clients get push reminders and staff-cancellations. iPhone needs "Aggiungi alla schermata Home" first.
 - Reminders: .emergent/crons.yml every 15 min → POST /api/cron/reminders (Bearer WEBHOOK_CRON_SECRET) → email (Emergent managed) + push: "day" when start within 24h (only if booked >24h ahead), "soon" within 45 min (flags reminder_day_sent / reminder_soon_sent).
 - Staff on "/" now see the client app (button "Vai all'agenda staff" in banner); StaffLayout has "App cliente" link.
+
+## Notifiche (v3) — pannello, lista d'attesa, app nativa
+- **Pannello Impostazioni → Notifiche (staff)**: 8 notifiche, ognuna con ON/OFF, titolo/testo modificabili con variabili
+  `{nome} {cliente} {servizio} {barbiere} {giorno} {ora} {prima} {azione}` e "Invia notifica di test" (va ai dispositivi dello staff che la invia).
+  Chiavi: booking_staff, cancel_staff (apre /staff?data=giorno), move_staff, reminder_day (offset min 120–4320, default 1440),
+  reminder_soon (10–180, default 30), waitlist_client, client_change (staff sposta/annulla → cliente), client_confirm (OFF di default).
+  Salvate in `settings` con key `notif:<key>`. API: GET/PUT /api/staff/notification-settings[/{key}], POST …/{key}/test.
+- **Promemoria**: cron `.emergent/crons.yml` ogni 5 min → POST /api/cron/reminders. Flag `reminder_day_sent/reminder_soon_sent`
+  azzerati quando l'appuntamento è spostato (si rigenerano col nuovo orario); gli annullati non vengono mai presi. Anche email.
+- **Spostamento cliente**: POST /api/appointments/{id}/reschedule {barber_id,date,start} fino a 2 ore prima (staff sempre).
+  /api/availability accetta `exclude=<id>` per mostrare libero l'orario dell'appuntamento che si sposta.
+- **Lista d'attesa** (/avvisami, collezione `waitlist`, soft delete `is_deleted`): giorni (date o giorni settimana), fascia da/a,
+  servizio e barbiere facoltativi. CRUD /api/waitlist[/mine|/{id}]. Quando un posto si libera (annullamento o spostamento)
+  `routers/waitlist.match_freed` avvisa SUBITO tutti i clienti compatibili (vince chi prenota prima), una sola volta per slot
+  (`notified`), link `/prenota/{service}?data=&barbiere=&ora=` che apre direttamente la conferma.
+- **Push**: web push (VAPID, `push_subs`) + nativa iOS/Android tramite relay Emergent (`lib/native_push.py`, `EMERGENT_PUSH_KEY`
+  placeholder finché non si pubblica). Token nativi in `push_devices` {device_token, user_id, role staff|cliente, platform};
+  POST /api/push/native (ad ogni apertura app), POST /api/push/native/unregister (al logout, da `endSession`).
+  Si invia solo a utenti con almeno un dispositivo registrato.
+- **Banner** PushCard: visibile solo finché il permesso non è concesso; dopo `push-banner-done` in localStorage non torna più.
+  Interruttore permanente PushToggle in Profilo/Info (clienti) e Impostazioni → Notifiche (staff).
+- **App nativa** `/app/mobile` (Expo SDK 58): guscio WebView che carica EXPO_PUBLIC_WEB_URL (mobile/.env) + expo-notifications.
+  Bridge in `frontend/src/lib/native.ts` (window.__NATIVE__, evento "native-state", postMessage push-request/push-state/open-settings).
+  android.package = it.lofficinadelbarbiere.app; serve `mobile/google-services.json` (Firebase) prima della build Android.

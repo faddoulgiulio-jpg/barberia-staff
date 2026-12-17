@@ -3,13 +3,14 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 
 from lib.authz import IN_ENV, RANK, ROLES, current_member, require_staff
 from lib.dates import today_iso
 from lib.db import db
-from lib.notify import push_to_users, staff_notice
+from lib.notify import _when, appt_vars, notify, push_to_users, staff_notice
 from models.shop import (
+    RescheduleIn,
     Appointment, Availability, BookingResult, Barber, BarberUpdate, BookingIn, Contacts, Theme, Hours, MediaItem, Me,
     ProfileIn, PublicInfo, RoleIn, Service, ServiceIn, StaffBookingIn, StampConfirmIn, StatusIn, UserRow, UsersList,
 )
@@ -115,9 +116,11 @@ async def load_service(service_id: str) -> dict:
     return s
 
 
-async def busy_ranges(barber_id: str, date: str) -> list[tuple[int, int]]:
-    docs = await db.appointments.find(
-        {"barber_id": barber_id, "date": date, "status": {"$ne": "cancellato"}}, {"_id": 0, "start": 1, "end": 1}
+async def busy_ranges(barber_id: str, date: str, exclude_id: str | None = None) -> list[tuple[int, int]]:
+    q: dict = {"barber_id": barber_id, "date": date, "status": {"$ne": "cancellato"}}
+    if exclude_id:
+        q["id"] = {"$ne": exclude_id}
+    docs = await db.appointments.find(q, {"_id": 0, "start": 1, "end": 1}
     ).to_list(500)
     return [(to_min(d["start"]), to_min(d["end"])) for d in docs]
 
@@ -126,7 +129,7 @@ def overlaps(start: int, end: int, busy: list[tuple[int, int]]) -> bool:
     return any(start < b_end and end > b_start for b_start, b_end in busy)
 
 
-async def compute_slots(barber_id: str, service: dict, date: str) -> tuple[bool, list[str]]:
+async def compute_slots(barber_id: str, service: dict, date: str, exclude_id: str | None = None) -> tuple[bool, list[str]]:
     day = parse_date(date)
     hours = await get_hours()
     ranges = next((d.ranges for d in hours.days if d.weekday == day.weekday()), [])
@@ -136,7 +139,7 @@ async def compute_slots(barber_id: str, service: dict, date: str) -> tuple[bool,
     if date < today:
         return False, []
     min_start = to_min(now_hhmm()) if date == today else -1
-    busy = await busy_ranges(barber_id, date)
+    busy = await busy_ranges(barber_id, date, exclude_id)
     dur = service["duration_min"]
     slots: list[str] = []
     for r in ranges:
@@ -278,11 +281,13 @@ async def shop_info():
 
 
 @router.get("/availability", response_model=Availability)
-async def availability(service_id: str, barber_id: str, date: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$")):
-    """Public: guests can browse free times; booking requires an account."""
+async def availability(service_id: str, barber_id: str, date: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$"),
+                       exclude: str | None = Query(default=None, max_length=64)):
+    """Public: guests can browse free times; booking requires an account.
+    `exclude` = appointment being moved, so its own time shows as free."""
     await load_barber(barber_id)
     service = await load_service(service_id)
-    closed, slots = await compute_slots(barber_id, service, date)
+    closed, slots = await compute_slots(barber_id, service, date, exclude)
     return Availability(date=date, barber_id=barber_id, service_id=service_id, closed=closed, slots=slots)
 
 
@@ -312,7 +317,9 @@ async def book(body: BookingIn, member: dict = Depends(current_member)):
     }
     result = await insert_series(body, client, created_by=member["user_id"], check_hours=True)
     n = len(result.appointments)
-    await staff_notice("prenotazione", result.appointments[0].model_dump(), f" (serie di {n})" if n > 1 else "")
+    first = result.appointments[0].model_dump()
+    await staff_notice("prenotazione", first, f" (serie di {n})" if n > 1 else "")
+    await notify("client_confirm", [member["user_id"]], appt_vars(first), "/appuntamenti")
     return result
 
 
@@ -329,7 +336,7 @@ def _too_late(doc: dict) -> bool:
 
 
 @router.post("/appointments/{appt_id}/cancel", response_model=list[Appointment])
-async def cancel(appt_id: str, series: bool = False, member: dict = Depends(current_member)):
+async def cancel(appt_id: str, background: BackgroundTasks, series: bool = False, member: dict = Depends(current_member)):
     """Cancel one appointment, or with ?series=true it and every later one of its series."""
     staff = member["role"] == "staff"
     scope = {} if staff else {"client_user_id": member["user_id"]}
@@ -348,11 +355,50 @@ async def cancel(appt_id: str, series: bool = False, member: dict = Depends(curr
     ids = [d["id"] for d in targets]
     await db.appointments.update_many({"id": {"$in": ids}}, {"$set": {"status": "cancellato"}})
     if staff and doc.get("client_user_id"):
-        await push_to_users([doc["client_user_id"]], "Appuntamento annullato",
-                            f"La barberia ha annullato {doc['service_name']} del {doc['date']} alle {doc['start']}", "/appuntamenti")
+        await notify("client_change", [doc["client_user_id"]], appt_vars(doc, azione="annullato"), "/appuntamenti")
     if not staff:
         await staff_notice("disdetta", doc, f" (+{len(ids) - 1} della serie)" if len(ids) > 1 else "")
+    from routers.waitlist import match_freed
+    for d in targets:
+        background.add_task(match_freed, d)
     return [to_appt({**d, "status": "cancellato"}) for d in targets]
+
+
+@router.post("/appointments/{appt_id}/reschedule", response_model=Appointment)
+async def reschedule(appt_id: str, body: RescheduleIn, background: BackgroundTasks, member: dict = Depends(current_member)):
+    """Move an appointment to another day/time/barber. Clients: up to 2 hours before. Reminders are regenerated."""
+    staff = member["role"] == "staff"
+    scope = {} if staff else {"client_user_id": member["user_id"]}
+    doc = await db.appointments.find_one({"id": appt_id, "status": "confermato", **scope}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Appuntamento non trovato")
+    if not staff and _too_late(doc):
+        raise HTTPException(status_code=400, detail=f"Puoi spostare solo fino a {CANCEL_MIN_HOURS} ore prima. Chiama la barberia.")
+    if (body.barber_id, body.date, body.start) == (doc["barber_id"], doc["date"], doc["start"]):
+        raise HTTPException(status_code=400, detail="Scegli un giorno o un orario diverso")
+    barber = await load_barber(body.barber_id)
+    service = await load_service(doc["service_id"])
+    _, slots = await compute_slots(body.barber_id, service, body.date, exclude_id=appt_id)
+    if body.start not in slots:
+        raise HTTPException(status_code=409, detail="Orario non più disponibile")
+    start = to_min(body.start)
+    update = {"barber_id": barber["id"], "barber_name": barber["name"], "date": body.date, "start": fmt(start),
+              "end": fmt(start + doc["duration_min"]), "rescheduled_at": datetime.now(timezone.utc),
+              "moved_from": {"date": doc["date"], "start": doc["start"], "barber_id": doc["barber_id"]}}
+    res = await db.appointments.update_one({"id": appt_id, "status": "confermato"},
+                                           {"$set": update, "$unset": {"reminder_day_sent": "", "reminder_soon_sent": ""}})
+    if res.modified_count != 1:
+        raise HTTPException(status_code=409, detail="Appuntamento modificato nel frattempo, riprova")
+    new = {**doc, **update}
+    prima = _when(doc)
+    if staff:
+        if doc.get("client_user_id"):
+            await notify("client_change", [doc["client_user_id"]], appt_vars(new, prima=prima, azione="spostato"), "/appuntamenti")
+    else:
+        await staff_notice("spostamento", new, prima=prima)
+    from routers.waitlist import match_freed
+    background.add_task(match_freed, doc)
+    return to_appt({k: v for k, v in new.items() if k not in ("reminder_day_sent", "reminder_soon_sent")})
 
 
 # ---------- staff ----------

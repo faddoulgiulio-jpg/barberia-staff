@@ -60,17 +60,108 @@ def _when(a: dict) -> str:
     return f"{days[d.weekday()]} {d.day}/{d.month} alle {a['start']}"
 
 
-async def staff_notice(kind: str, a: dict, extra: str = "") -> None:
-    """In-app notice for the staff bell + push to every staff device."""
-    verb = {"prenotazione": "ha prenotato", "disdetta": "ha disdetto"}[kind]
+def day_label(date: str) -> str:
+    d = datetime.strptime(date, "%Y-%m-%d")
+    days = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
+    months = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
+    return f"{days[d.weekday()]} {d.day} {months[d.month - 1]}"
+
+
+# ---------- editable notifications (Impostazioni → Notifiche) ----------
+VARIABLES = ["{nome}", "{cliente}", "{servizio}", "{barbiere}", "{giorno}", "{ora}", "{prima}", "{azione}"]
+NOTIF_DEFS: dict[str, dict] = {
+    "booking_staff": dict(label="Appuntamento preso dal cliente", audience="staff",
+                          description="Arriva a voi dello staff quando un cliente prenota dall'app.",
+                          title="Nuova prenotazione", body="{cliente} ha prenotato {servizio} con {barbiere}, {giorno} alle {ora}"),
+    "cancel_staff": dict(label="Appuntamento annullato dal cliente", audience="staff",
+                         description="Priorità alta: toccandola si apre l'agenda su quel giorno.",
+                         title="Appuntamento annullato", body="{cliente} ha annullato {servizio} con {barbiere}, {giorno} alle {ora}"),
+    "move_staff": dict(label="Appuntamento spostato dal cliente", audience="staff",
+                       description="Arriva a voi quando un cliente cambia giorno o orario.",
+                       title="Appuntamento spostato", body="{cliente} ha spostato {servizio}: ora {giorno} alle {ora} con {barbiere} (prima {prima})"),
+    "reminder_day": dict(label="Promemoria al cliente (giorno prima)", audience="cliente",
+                         description="Inviato al cliente prima dell'appuntamento, anche via email. Tempo in minuti.",
+                         title="Promemoria appuntamento", body="Ciao {nome}, ti aspettiamo {giorno} alle {ora} per {servizio} con {barbiere}",
+                         offset_min=1440, offset_range=[120, 4320]),
+    "reminder_soon": dict(label="Promemoria al cliente (poco prima)", audience="cliente",
+                          description="Inviato al cliente poco prima dell'appuntamento, anche via email. Tempo in minuti.",
+                          title="Ci vediamo tra poco!", body="Ciao {nome}, il tuo {servizio} con {barbiere} è alle {ora}",
+                          offset_min=30, offset_range=[10, 180]),
+    "waitlist_client": dict(label="Posto libero / Lista d'attesa", audience="cliente",
+                            description="Al cliente in lista d'attesa quando si libera un posto adatto a lui. Toccandola apre la prenotazione.",
+                            title="Si è liberato un posto!", body="{giorno} alle {ora} con {barbiere}. Tocca per prenotarlo"),
+    "client_change": dict(label="Modifica o annullamento dalla barberia", audience="cliente",
+                          description="Al cliente quando lo staff sposta o annulla il suo appuntamento.",
+                          title="Appuntamento {azione}", body="La barberia ha {azione} il tuo {servizio}: {giorno} alle {ora}"),
+    "client_confirm": dict(label="Conferma prenotazione al cliente", audience="cliente", enabled=False,
+                           description="Conferma al cliente subito dopo che ha prenotato.",
+                           title="Prenotazione confermata", body="{servizio} con {barbiere}, {giorno} alle {ora}. A presto!"),
+}
+SAMPLE_VARS = {"nome": "Mario", "cliente": "Mario Rossi", "servizio": "Taglio", "barbiere": "Giulio",
+               "giorno": "sabato 20 dic", "ora": "10:30", "prima": "venerdì 19 dic alle 09:00", "azione": "spostato"}
+
+
+async def get_notif(key: str) -> dict:
+    d = NOTIF_DEFS[key]
+    saved = await db.settings.find_one({"key": f"notif:{key}"}, {"_id": 0, "key": 0}) or {}
+    return {"key": key, "label": d["label"], "audience": d["audience"], "description": d["description"],
+            "enabled": saved.get("enabled", d.get("enabled", True)),
+            "title": saved.get("title", d["title"]), "body": saved.get("body", d["body"]),
+            "offset_min": saved.get("offset_min", d.get("offset_min")), "offset_range": d.get("offset_range"),
+            "variables": VARIABLES}
+
+
+class _Vars(dict):
+    def __missing__(self, k: str) -> str:
+        return "{" + k + "}"
+
+
+def render(template: str, values: dict) -> str:
+    try:
+        return template.format_map(_Vars(values))
+    except (ValueError, IndexError, AttributeError):
+        return template
+
+
+def appt_vars(a: dict, prima: str = "", azione: str = "") -> dict:
+    name = a.get("client_name", "")
+    return {"nome": name.split(" ")[0], "cliente": name, "servizio": a.get("service_name", ""),
+            "barbiere": a.get("barber_name", ""), "giorno": day_label(a["date"]), "ora": a["start"],
+            "prima": prima, "azione": azione}
+
+
+async def send_to(user_ids: list[str], title: str, body: str, url: str, idem: str | None = None) -> dict:
+    from lib.native_push import native_push
+    web = await push_to_users(user_ids, title, body, url)
+    native = await native_push(user_ids, title, body, url, idem)
+    return {"web": web, "native": native}
+
+
+async def notify(key: str, user_ids: list[str], values: dict, url: str, idem: str | None = None) -> dict | None:
+    """Sends notification `key` if it's switched on. Never raises."""
+    try:
+        cfg = await get_notif(key)
+        if not cfg["enabled"] or not user_ids:
+            return None
+        return await send_to(user_ids, render(cfg["title"], values), render(cfg["body"], values), url, idem)
+    except Exception:
+        logger.exception("notify %s failed", key)
+        return None
+
+
+async def staff_notice(kind: str, a: dict, extra: str = "", prima: str = "") -> None:
+    """In-app notice for the staff bell (always) + push to staff devices (if switched on)."""
+    verb = {"prenotazione": "ha prenotato", "disdetta": "ha disdetto", "spostamento": "ha spostato"}[kind]
     text = f"{a['client_name']} {verb} {a['service_name']} con {a['barber_name']}, {_when(a)}{extra}"
+    if prima:
+        text += f" (prima {prima})"
     try:
         await db.notifications.insert_one({"id": str(uuid.uuid4()), "kind": kind, "text": text, "appointment_id": a["id"],
                                            "date": a["date"], "created_at": datetime.now(timezone.utc)})
-        title = "Nuova prenotazione" if kind == "prenotazione" else "Appuntamento disdetto"
-        await push_to_users(await staff_ids(), title, text, "/staff")
     except Exception:
         logger.exception("staff notice failed")
+    key = {"prenotazione": "booking_staff", "disdetta": "cancel_staff", "spostamento": "move_staff"}[kind]
+    await notify(key, await staff_ids(), appt_vars(a, prima=prima), f"/staff?data={a['date']}")
 
 
 def _reminder_html(a: dict, lead: str, base_url: str) -> str:
@@ -89,33 +180,40 @@ def _reminder_html(a: dict, lead: str, base_url: str) -> str:
 
 
 async def run_reminders(base_url: str) -> dict:
-    """Idempotent: each reminder flag is claimed atomically before sending."""
+    """Idempotent: each reminder flag is claimed atomically before sending.
+    Flags are cleared when an appointment is moved, so reminders are regenerated for the new time;
+    cancelled appointments are never matched, so their reminders simply never go out."""
     from emailer import send_email
+    day, soon = await get_notif("reminder_day"), await get_notif("reminder_soon")
+    off_d, off_s = int(day["offset_min"] or 1440), int(soon["offset_min"] or 30)
     now = datetime.now(ZoneInfo(TZ))
-    dates = [(now + timedelta(days=i)).strftime("%Y-%m-%d") for i in (0, 1, 2)]
+    dates = [(now + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(0, off_d // 1440 + 2)]
     done = {"day": 0, "soon": 0}
     async for a in db.appointments.find({"date": {"$in": dates}, "status": "confermato", "client_user_id": {"$ne": None}}, {"_id": 0}):
         start = datetime.strptime(f"{a['date']} {a['start']}", "%Y-%m-%d %H:%M").replace(tzinfo=ZoneInfo(TZ))
         mins = (start - now).total_seconds() / 60
-        created = a.get("created_at")
+        created = a.get("rescheduled_at") or a.get("created_at")
         created = created.replace(tzinfo=timezone.utc) if isinstance(created, datetime) and created.tzinfo is None else created
-        booked_ahead = (start - created).total_seconds() / 60 if isinstance(created, datetime) else 9999
+        booked_ahead = (start - created).total_seconds() / 60 if isinstance(created, datetime) else 99999
         jobs = []
-        if 60 < mins <= 24 * 60 and booked_ahead > 24 * 60:
-            jobs.append(("reminder_day_sent", "domani" if start.date() != now.date() else "oggi", "day"))
-        if 0 < mins <= 45 and booked_ahead > 60:
-            jobs.append(("reminder_soon_sent", "tra poco", "soon"))
-        for flag, lead, key in jobs:
+        if day["enabled"] and off_s < mins <= off_d and booked_ahead > off_d:
+            jobs.append(("reminder_day_sent", day, "domani" if start.date() != now.date() else "oggi", "day"))
+        if soon["enabled"] and 0 < mins <= off_s and booked_ahead > off_s:
+            jobs.append(("reminder_soon_sent", soon, "tra poco", "soon"))
+        for flag, cfg, lead, key in jobs:
             claimed = await db.appointments.update_one({"id": a["id"], flag: {"$ne": True}}, {"$set": {flag: True}})
             if claimed.modified_count != 1:
                 continue
             done[key] += 1
-            title = f"Promemoria: {a['service_name']} {lead}"
-            await push_to_users([a["client_user_id"]], title, f"{_when(a)} con {a['barber_name']}", "/appuntamenti")
+            values = appt_vars(a)
+            title, body = render(cfg["title"], values), render(cfg["body"], values)
+            stamp = (a.get("rescheduled_at") or a.get("created_at") or "")
+            idem = f"{flag}-{a['id']}-{a['date']}-{a['start']}-{str(stamp)[:19]}"
+            await send_to([a["client_user_id"]], title, body, "/appuntamenti", idem)
             if a.get("client_email"):
                 try:
                     await send_email(to=[a["client_email"]], subject=f"{title} - L'officina del barbiere",
-                                     html=_reminder_html(a, lead, base_url), idempotency_key=f"{flag}-{a['id']}")
+                                     html=_reminder_html(a, lead, base_url), idempotency_key=idem)
                 except Exception:
                     logger.exception("reminder email failed for %s", a["id"])
     return done

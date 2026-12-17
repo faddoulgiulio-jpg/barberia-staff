@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, Gift, Loader2, Phone, Plus, RefreshCw, Repeat, Ticket, Trash2, UserX } from "lucide-react";
@@ -217,7 +218,9 @@ function DetailDialog({ appt, onClose }: { appt: Appointment | null; onClose: ()
 export default function StaffAgenda() {
   const shop = useShop();
   const today = shop.data?.today ?? "";
-  const [picked, setPicked] = useState("");
+  const [params] = useSearchParams();
+  const fromLink = params.get("data") ?? "";
+  const [picked, setPicked] = useState(/^\d{4}-\d{2}-\d{2}$/.test(fromLink) ? fromLink : "");
   const date = picked || today;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [detail, setDetail] = useState<Appointment | null>(null);

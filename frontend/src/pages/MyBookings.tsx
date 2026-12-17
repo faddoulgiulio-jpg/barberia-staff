@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, CalendarX2, Gift, Loader2, Repeat } from "lucide-react";
+import { BellRing, CalendarClock, CalendarPlus, CalendarX2, Gift, Loader2, Repeat } from "lucide-react";
+import { Link } from "react-router-dom";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { downloadIcs, googleCalendarUrl } from "@/lib/calendar";
 import { toast } from "sonner";
+import RescheduleDialog from "@/components/RescheduleDialog";
 import ClientLayout from "@/components/ClientLayout";
 import { Button } from "@/components/ui/button";
 import { apiGet, apiPost } from "@/lib/api";
@@ -30,6 +33,7 @@ function Row({ a, upcoming, nowKey, location = "" }: { a: Appointment; upcoming:
   // nowKey = server "today" + client clock HH:MM; only used to hide the cancel button inside 2 hours
   const tooLate = upcoming && `${a.date} ${a.start}` <= nowKey;
   const qc = useQueryClient();
+  const [moving, setMoving] = useState(false);
   const cancel = useMutation({
     mutationFn: (series: boolean) => apiPost<Appointment[]>(`/appointments/${a.id}/cancel${series ? "?series=true" : ""}`),
     onSuccess: (list) => {
@@ -65,7 +69,10 @@ function Row({ a, upcoming, nowKey, location = "" }: { a: Appointment; upcoming:
       {upcoming && a.status === "confermato" && (tooLate ? (
         <p className="mt-3 text-center text-xs text-muted-foreground" data-testid={`appointment-too-late-${a.id}`}>Mancano meno di 2 ore: per disdire chiama la barberia.</p>
       ) : (
-        <div className={cn("mt-3 grid gap-2", a.series_id && "grid-cols-2")}>
+        <div className={cn("mt-3 grid gap-2", a.series_id ? "grid-cols-3" : "grid-cols-2")}>
+          <Button variant="outline" size="sm" onClick={() => setMoving(true)} data-testid={`appointment-reschedule-button-${a.id}`}>
+            <CalendarClock /> Sposta
+          </Button>
           <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" disabled={cancel.isPending}
             data-testid={`appointment-cancel-button-${a.id}`}
             onClick={() => { if (window.confirm("Vuoi annullare questo appuntamento?")) cancel.mutate(false); }}>
@@ -80,6 +87,7 @@ function Row({ a, upcoming, nowKey, location = "" }: { a: Appointment; upcoming:
           )}
         </div>
       ))}
+      {moving && <RescheduleDialog a={a} open={moving} onOpenChange={setMoving} />}
     </li>
   );
 }
@@ -96,6 +104,11 @@ export default function MyBookings() {
 
   return (
     <ClientLayout title="Prenotazioni">
+      <Link to="/avvisami" data-testid="bookings-waitlist-link"
+        className="mb-5 flex items-center gap-3 rounded-2xl border border-primary/30 bg-primary-container px-4 py-3 text-sm transition-colors hover:border-primary">
+        <BellRing className="size-5 text-primary" />
+        <span className="flex-1 font-medium text-on-primary-container">Avvisami se si libera un posto</span>
+      </Link>
       {q.isPending && <div className="space-y-3">{[0, 1].map((i) => <div key={i} className="h-24 animate-pulse rounded-2xl bg-muted" />)}</div>}
       {q.isError && <p className="rounded-xl border p-4 text-sm text-muted-foreground">Prenotazioni non disponibili al momento.</p>}
       {q.data && (

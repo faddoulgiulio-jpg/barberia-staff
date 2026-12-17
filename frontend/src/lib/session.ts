@@ -2,6 +2,7 @@
 // duty here is wiping the react-query cache so one account's data never renders for the next.
 import { queryClient } from "./queryClient";
 import { apiPost, setAuthTokenGetter } from "./api";
+import { forgetDevice } from "./push";
 import type { TokenGetter } from "./api";
 
 export type SignOutHandler = (redirectTo: string) => Promise<unknown>;
@@ -24,6 +25,8 @@ export function beginSession(): void {
 
 // Call from every sign-out control; clears cached account data before leaving the session.
 export async function endSession(redirectTo: string = "/login"): Promise<void> {
+  // Remove this device's push token/subscription so a signed-out phone gets no more notifications.
+  await Promise.race([forgetDevice(), new Promise((r) => setTimeout(r, 3000))]).catch(() => undefined);
   if (customSignOut) {
     // Clear before and after so the auth provider owns navigation without leaking cached data.
     queryClient.clear();

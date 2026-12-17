@@ -37,7 +37,7 @@ function NoticesBell() {
         <SheetContent className="w-full bg-background sm:max-w-md" data-testid="staff-notices-sheet">
           <SheetHeader><SheetTitle>Avvisi</SheetTitle></SheetHeader>
           <div className="space-y-3 overflow-y-auto px-4 pb-6">
-            <PushCard text="Ricevi un avviso sul telefono quando un cliente prenota o disdice." hideWhenOn />
+            <PushCard text="Ricevi un avviso sul telefono quando un cliente prenota o disdice." />
             {q.data?.items.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground" data-testid="staff-notices-empty">Nessun avviso.</p>}
             {q.data?.items.map((n) => (
               <div key={n.id} className="flex gap-3 rounded-xl bg-card p-3 text-sm" data-testid={`staff-notice-${n.id}`}>

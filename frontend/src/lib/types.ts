@@ -86,7 +86,7 @@ export interface BookingResult { appointments: Appointment[]; skipped: string[] 
 export interface PushKey { public_key: string }
 export interface PushSubIn { endpoint: string; keys: { p256dh: string; auth: string } }
 export interface PushUnsubIn { endpoint: string }
-export interface StaffNotice { id: string; kind: "prenotazione" | "disdetta"; text: string; appointment_id: string; date: string; created_at: string }
+export interface StaffNotice { id: string; kind: "prenotazione" | "disdetta" | "spostamento"; text: string; appointment_id: string; date: string; created_at: string }
 export interface StaffNotices { unread: number; items: StaffNotice[] }
 export interface StatusIn { status: "confermato" | "assente" }
 export interface UserRow { user_id: string; email: string; first_name: string; last_name: string; phone: string; role: string }
@@ -106,3 +106,23 @@ export interface StampAdjustIn { delta: number }
 export interface BlockIn { blocked: boolean }
 export interface MessageIn { to_user_id: string | null; title: string; body: string }
 export interface Message { id: string; to_user_id: string | null; to_name: string; title: string; body: string; created_at: string }
+
+// ---- notifications panel (mirrors models/shop.py NotifSetting*) ----
+export interface NotifSetting {
+  key: string; label: string; audience: "staff" | "cliente"; description: string; enabled: boolean;
+  title: string; body: string; offset_min: number | null; offset_range: number[] | null; variables: string[];
+}
+export interface NotifSettingIn { enabled: boolean; title: string; body: string; offset_min: number | null }
+export interface NotifTestResult { web: number; native: number; title: string; body: string }
+export interface NativePushIn { platform: "ios" | "android"; device_token: string }
+export interface NativePushOut { device_token: string }
+
+// ---- waitlist (mirrors WaitlistIn / WaitlistItem) ----
+export interface WaitlistIn {
+  dates: string[]; weekdays: number[]; time_from: string; time_to: string;
+  service_id: string | null; barber_id: string | null;
+}
+export interface WaitlistItem extends WaitlistIn {
+  id: string; service_name: string | null; barber_name: string | null; notified_count: number; created_at: string;
+}
+export interface RescheduleIn { barber_id: string; date: string; start: string }

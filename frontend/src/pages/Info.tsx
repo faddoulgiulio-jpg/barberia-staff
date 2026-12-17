@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { Bell, ChevronRight, Clock, Instagram, LayoutGrid, LogIn, MapPin, MessageCircle, Phone, UserRound } from "lucide-react";
 import ClientLayout from "@/components/ClientLayout";
-import PushCard from "@/components/PushCard";
+import PushToggle from "@/components/PushToggle";
 import { useMe, useShop, WEEKDAYS } from "@/lib/shop";
 
 function RowLink({ to, href, icon: Icon, label, testid }: { to?: string; href?: string; icon: typeof Clock; label: string; testid: string }) {
@@ -32,7 +32,7 @@ export default function InfoPage() {
           )}
         </section>
 
-        {me.data && <PushCard text="Promemoria il giorno prima e 30 minuti prima dell'appuntamento." />}
+        {me.data && <PushToggle />}
         {shop.data && (
           <section className="rounded-2xl bg-card p-4 text-sm" data-testid="info-hours">
             <p className="mb-3 flex items-center gap-2 font-semibold"><Clock className="size-4 text-primary" /> Orari di apertura</p>
