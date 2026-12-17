@@ -1,0 +1,131 @@
+{
+  "name": "L'officina del barbiere",
+  "description": "App gestionale e prenotazioni per barberia italiana a due poltrone; clienti su mobile smartphone e staff su tablet/desktop o smartphone",
+  "build_now": "Choose the smallest useful set of features from the user's scope that delivers the fastest aha moment through a complete core workflow, honoring explicit user priorities.",
+  "tokens": {
+    "colors": {
+      "primary": "#b45309",
+      "on-primary": "#ffffff",
+      "primary-container": "#fef3c7",
+      "on-primary-container": "#78350f",
+      "background": "#fbfaf8",
+      "surface": "#ffffff",
+      "surface-container": "#f3f1ec",
+      "on-surface": "#1c1917",
+      "on-surface-variant": "#57534e",
+      "outline": "#78716c",
+      "outline-variant": "#e7e5e0",
+      "error": "#b91c1c",
+      "on-error": "#ffffff",
+      "error-container": "#fef2f2",
+      "on-error-container": "#991b1b",
+      "success-container": "#f0fdf4",
+      "on-success-container": "#166534",
+      "warning-container": "#fffbeb",
+      "on-warning-container": "#92400e",
+      "info-container": "#eff6ff",
+      "on-info-container": "#1e40af",
+      "chart-1": "#b45309",
+      "chart-2": "#1e3a5f",
+      "chart-3": "#2d5a27",
+      "chart-4": "#78350f"
+    },
+    "typography": {
+      "headline-lg": {"fontFamily": "Plus Jakarta Sans", "fontSize": "24px", "fontWeight": 600, "lineHeight": 1.25},
+      "headline-md": {"fontFamily": "Plus Jakarta Sans", "fontSize": "18px", "fontWeight": 600, "lineHeight": 1.35},
+      "body-md": {"fontFamily": "Plus Jakarta Sans", "fontSize": "14px", "fontWeight": 400, "lineHeight": 1.5},
+      "label-lg": {"fontFamily": "Plus Jakarta Sans", "fontSize": "14px", "fontWeight": 500, "lineHeight": 1.4},
+      "label-md": {"fontFamily": "Plus Jakarta Sans", "fontSize": "12px", "fontWeight": 500, "lineHeight": 1.4},
+      "number-lg": {"fontFamily": "Plus Jakarta Sans", "fontSize": "28px", "fontWeight": 600, "lineHeight": 1.2, "fontFeature": "tnum"},
+      "body-lg": {"fontFamily": "Plus Jakarta Sans", "fontSize": "16px", "fontWeight": 400, "lineHeight": 1.6},
+      "display-lg": {"fontFamily": "Plus Jakarta Sans", "fontSize": "32px", "fontWeight": 700, "lineHeight": 1.15}
+    },
+    "rounded": {
+      "sm": "4px",
+      "md": "8px",
+      "lg": "12px",
+      "full": "9999px"
+    },
+    "spacing": {
+      "base": "4px",
+      "sm": "8px",
+      "md": "16px",
+      "lg": "24px",
+      "xl": "32px",
+      "control": "44px",
+      "row": "48px",
+      "content-max": "1280px"
+    },
+    "components": {
+      "button-primary": {"backgroundColor": "{colors.primary}", "textColor": "{colors.on-primary}", "rounded": "{rounded.md}", "height": "{spacing.control}"},
+      "button-secondary": {"backgroundColor": "{colors.surface}", "textColor": "{colors.on-surface}", "rounded": "{rounded.md}", "height": "{spacing.control}"},
+      "input": {"backgroundColor": "{colors.surface}", "textColor": "{colors.on-surface}", "rounded": "{rounded.md}", "height": "{spacing.control}"},
+      "nav-item-active": {"backgroundColor": "{colors.primary-container}", "textColor": "{colors.on-primary-container}", "rounded": "{rounded.md}"},
+      "table-header": {"backgroundColor": "{colors.surface-container}", "textColor": "{colors.on-surface-variant}", "height": "40px"},
+      "table-row": {"backgroundColor": "{colors.surface}", "textColor": "{colors.on-surface}", "height": "{spacing.row}"},
+      "badge-status": {"backgroundColor": "{colors.success-container}", "textColor": "{colors.on-success-container}", "rounded": "{rounded.full}"}
+    }
+  },
+  "guidelines": {
+    "overview": [
+      "Category: beauty and wellness; sub-category: barberia artigianale italiana a due barbieri (titolare e collaboratore).",
+      "Users and usage: clienti su smartphone iOS/Android prenotano tagli e barba in meno di 60 secondi; staff (2 barbieri) usa l'agenda a due colonne su tablet dietro la cassa o su smartphone tra una poltrona e l'altra.",
+      "What suits it: mobile-first per i clienti con grandi bottoni touch e selettore data/barbiere immediato; vista agenda a due colonne affiancate ('Marco - Titolare' e 'Luca - Collaboratore') con griglia oraria chiara.",
+      "Concept: L'Officina artigiana - cuoio caldo, metallo brunito, rigore tipografico e blocchi orari precisi come un registro appuntamenti d'autore. Brand moment: grande badge logo 'L'OFFICINA DEL BARBIERE' con spazio placeholder per il logo ufficiale e saluto 'Ciao [Nome]', accompagnato dal riepilogo rapido del prossimo appuntamento.",
+      "User choices: registrazione obbligatoria (email, nome, cognome, telefono); logo grande in alto; 'Ciao {nome}' del cliente; elenco servizi (Taglio, Barba, Taglio + Barba, ecc.); schermata prenotazione con selezione dei 2 barbieri in alto; orari disponibili del giorno; navigazione giorno precedente/successivo e calendario aperto; parte staff con agenda divisa in due colonne; veloce, semplice e intuitivo.",
+      "This design is deliberate: its fonts, colours, flat surfaces, spacing and calm motion take precedence over generic visual defaults."
+    ],
+    "colors": [
+      "Tonalita cuoio e ambra artigiana (#b45309 amber-700) abbinata a neutri caldi stone (#1c1917 per i testi, #fbfaf8 per lo sfondo della pagina).",
+      "The primary marks the main action, the selected item, links and focus; everything else stays neutral.",
+      "Statuses: confermato (success), in corso (info), completato (neutral), cancellato (error), da confermare (warning). Each shows its word in a pill of its container colour with on-container text (neutral uses surface-container and on-surface-variant), or beside a dot, the same colour everywhere."
+    ],
+    "typography": [
+      "Plus Jakarta Sans from Google Fonts at 400, 500, 600 and 700 for all screens: leggibile al colpo d'occhio, moderna, con numeri tabulari per durate, orari (es. 10:30, 45 min) e prezzi in euro (es. 25,00 €).",
+      "Labels 12px in on-surface-variant, the smallest size used. Amounts, counts, times and prices in tabular figures, upright and right-aligned in tables; IDs and codes left-aligned. Sentence case."
+    ],
+    "layout": [
+      "Navigation: per il cliente barra inferiore mobile (Home Servizi, I Miei Appuntamenti, Profilo) con scorciatoia rapida 'Staff / Agenda'; per lo staff barra superiore con selettore data, cambio vista (2 colonne / lista) e pulsante Nuovo Appuntamento rapido.",
+      "Content up to 1280px with 24px gutters; each page header has its title on the left and its main button on the right; 4px spacing grid, 44px table rows, 16px card padding.",
+      "Breakpoints: desktop from 1024px; tablet 768 to 1023px; phone below 768px with bottom tab bar for clients and 2-column agenda scrollable horizontally or toggleable per barbiere, 44px touch targets and no sideways scroll on client flows."
+    ],
+    "elevation_and_depth": [
+      "Flat: cards and tables have a 1px outline-variant border; one soft shadow only for menus, popovers and dialogs."
+    ],
+    "shapes": [
+      "8px corners on buttons, inputs and cards; 12px on dialogs; fully round for pills and avatars."
+    ],
+    "components": [
+      "States: hover tints the surface, focus shows a 2px primary ring, disabled is dimmed, and a working button shows a spinner.",
+      "Names (people, clients, products, records) show in full and wrap to two lines; IDs, codes, dates, phone numbers and amounts stay on one line in a column wide enough for them.",
+      "Tables: numbers and their header share one right edge; the header row spans the table and stays visible while scrolling; 1px row dividers; most urgent first.",
+      "Status pills fit their word on one line rather than a fixed width.",
+      "Inputs have a visible label above; search fields leave room for their icon; errors sit under the field and keep what was typed.",
+      "Filter bars hold search and up to two controls in one row; other filters sit in a Filters panel with removable chips.",
+      "Key numbers: one bordered row, label above the value, no icon circles or sparklines.",
+      "Charts: bars from zero, one series in the primary, up to six labels, none overlapping.",
+      "Icons from one line-icon set; on work screens, images only from the user, otherwise initials. Motion: 150ms colour and opacity changes on hover and focus; nothing moves on its own.",
+      "Signature: 1) Card Servizio Barberia: foto/icona artigiana, nome servizio, durata in minuti, prezzo '€ XX,00' con bottone 'Prenota'; 2) Selettore Barbieri a due schede: avatar, nome ('Marco - Titolare', 'Luca - Collaboratore' o 'Qualsiasi barbiere'), indicatore di poltrona; 3) Agenda Staff a Due Colonne: timeline oraria 08:30 - 19:30, slot di 30 min, blocchi appuntamento colorati con cliente, telefono click-to-call e servizio."
+    ],
+    "dos_and_donts": [
+      "Do: selettore date con frecce giorno precedente/successivo e data picker per navigare a qualsiasi mese/settimana; conferma prenotazione istantanea con recap di data, orario, barbiere e servizio; badge per cancellare o modificare; switch immediato tra 'Vista Cliente' e 'Accesso Staff' per facilitare test e operatività.",
+      "Don't: non usare calendari complicati a 3 passaggi; non nascondere il prezzo dei servizi; non troncare il numero di telefono dei clienti nell'agenda staff; evitare gradienti sgargianti o temi neri non leggibili alla luce del sole."
+    ]
+  },
+  "screens": [
+    "In build order; screen 1 is what the main user sees after signing in.",
+    "1. `/` Home Cliente: cliente registrato o guest; risponde a 'Quali servizi posso prenotare oggi e qual è il mio prossimo appuntamento?'; blocco logo grande 'L'officina del barbiere', saluto 'Ciao [Nome]', badge prossimo appuntamento se esistente, lista servizi con prezzo e durata, footer orari/contatti; click su servizio apre prenotazione.",
+    "2. `/book/:serviceId` Prenotazione e Slot: cliente; risponde a 'Quando posso tagliarmi i capelli con chi preferisco?'; selettore 2 barbieri in alto (Marco / Luca / Primo Disponibile), barra navigazione giorno (< giorno precedente / DATA ATTUALE / giorno successivo > + calendario popover), griglia orari disponibili divisi per mattina/pomeriggio, dialog conferma con riassunto e nota; main action 'Conferma Prenotazione'.",
+    "3. `/my-bookings` I Miei Appuntamenti: cliente; risponde a 'A che ora ho l'appuntamento e posso disdirlo?'; lista appuntamenti futuri e passati con data, ora, barbiere, prezzo e pulsante 'Annulla Appuntamento'; main action 'Prenota un altro servizio'.",
+    "4. `/staff/agenda` Agenda Staff a Due Colonne: titolare e collaboratore; risponde a 'Chi abbiamo oggi su ciascuna poltrona e quali slot sono ancora liberi?'; barra data (oggi/ieri/domani/data picker), switch rapido giorno, due colonne affiancate 'Poltrona 1: Marco' e 'Poltrona 2: Luca', blocchi orari con nome cliente, telefono, servizio, durata, stato, e slot liberi cliccabili per inserimento rapido; main action '+ Nuovo Appuntamento'.",
+    "5. `/staff/services` Gestione Listino e Barbieri: titolare; risponde a 'Come aggiorno prezzi, durate dei tagli e orari dei barbieri?'; tabella servizi con modifica rapida (Taglio, Barba, Combo, Trattamento Lozione, Shampoo Modellante), toggle barbiere attivo/pausa pranzo; main action '+ Aggiungi Servizio'."
+  ],
+  "first_run": [
+    "Demo data: 6 servizi barberia realistici con prezzi in euro (Taglio Classico 22,00 €, Rifinitura Barba a Rasoio 15,00 €, Taglio + Barba Deluxe 32,00 €, Rasatura Tradizionale Panno Caldo 18,00 €, Taglio Junior 16,00 €, Modellatura Barba + Trattamento 20,00 €); 2 barbieri preconfigurati ('Marco Ferraro - Titolare' e 'Luca Conti - Collaboratore'); 8 appuntamenti demo per la giornata odierna e giorni successivi con clienti italiani fittizi (es. Matteo Rossi, Alessandro Bianchi, Davide Esposito); 1 cliente loggato di default con profilo completo (Nome, Cognome, Telefono).",
+    "The sign-in page shows the brand moment and the form, without sample credentials."
+  ],
+  "customer_pages": [
+    "Prenotazione veloce taglio e barba con scelta barbiere e data. La schermata iniziale mostra il logo dell'officina, il saluto personale e la lista servizi con prezzi chiari e durate in minuti, con pulsante 'Prenota' su ciascuna scheda e barra inferiore di navigazione su smartphone.",
+    "Fiducia e trasparenza artigiana: indirizzo della barberia (es. Via Roma 42, Milano), orari di apertura (Mar - Sab 09:00 - 19:30, Dom - Lun Chiuso), telefono WhatsApp per urgenze e indicazioni chiare sulle disdette."
+  ]
+}
