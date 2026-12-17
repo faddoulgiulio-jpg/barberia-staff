@@ -1,6 +1,6 @@
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -8,9 +8,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from lib.authz import IN_ENV, RANK, ROLES, current_member, require_staff
 from lib.dates import today_iso
 from lib.db import db
+from lib.notify import push_to_users, staff_notice
 from models.shop import (
-    Appointment, Availability, Barber, BarberUpdate, BookingIn, Contacts, Hours, MediaItem, Me,
-    ProfileIn, PublicInfo, RoleIn, Service, ServiceIn, StaffBookingIn, StatusIn, UserRow, UsersList,
+    Appointment, Availability, BookingResult, Barber, BarberUpdate, BookingIn, Contacts, Theme, Hours, MediaItem, Me,
+    ProfileIn, PublicInfo, RoleIn, Service, ServiceIn, StaffBookingIn, StampConfirmIn, StatusIn, UserRow, UsersList,
 )
 
 router = APIRouter()
@@ -18,6 +19,7 @@ router = APIRouter()
 SHOP_NAME = "L'officina del barbiere"
 SLOT_STEP = 15  # si lavora a fasce da 15 minuti
 STAMPS_REQUIRED = 10
+CANCEL_MIN_HOURS = 2  # clients can cancel up to 2 hours before
 REWARD_PRICE = 10.0
 TZ = os.environ.get("APP_TZ", "Europe/Rome")
 
@@ -94,6 +96,11 @@ async def get_contacts() -> Contacts:
     return Contacts(**(doc or {}))
 
 
+async def get_theme() -> Theme:
+    doc = await db.settings.find_one({"key": "theme"}, {"_id": 0, "key": 0})
+    return Theme(**(doc or {}))
+
+
 async def load_barber(barber_id: str) -> dict:
     b = await db.barbers.find_one({"id": barber_id}, {"_id": 0})
     if not b:
@@ -143,12 +150,12 @@ async def compute_slots(barber_id: str, service: dict, date: str) -> tuple[bool,
 
 # ---------- loyalty: derived from appointments, never a drifting counter ----------
 def _done_filter() -> dict:
-    today, now = today_iso(TZ), now_hhmm()
-    return {"status": "confermato", "$or": [{"date": {"$lt": today}}, {"date": today, "end": {"$lte": now}}]}
+    # A stamp counts only once the barber confirms it on the appointment (agenda → "Conferma bollino").
+    return {"status": "confermato", "stamp_confirmed": True}
 
 
 async def stamp_balances(user_ids: list[str] | None = None) -> dict[str, dict]:
-    """{user_id: {"stamps", "visits"}}: one stamp per completed visit (rewards excluded),
+    """{user_id: {"stamps", "visits"}}: one stamp per visit confirmed by the barber (rewards excluded),
     minus 10 for every reward booked (an upcoming reward reserves its stamps), plus manual adjustments."""
     scope = {"client_user_id": {"$in": user_ids} if user_ids is not None else {"$ne": None}}
     out: dict[str, dict] = {}
@@ -182,7 +189,8 @@ def to_appt(doc: dict) -> Appointment:
     return Appointment(**{**doc, "created_at": utc(doc.get("created_at"))})
 
 
-async def insert_appointment(body: BookingIn, client: dict, created_by: str, check_hours: bool) -> Appointment:
+async def insert_appointment(body: BookingIn, client: dict, created_by: str, check_hours: bool,
+                             series_id: str | None = None) -> Appointment:
     barber = await load_barber(body.barber_id)
     service = await load_service(body.service_id)
     start = to_min(body.start)
@@ -211,10 +219,26 @@ async def insert_appointment(body: BookingIn, client: dict, created_by: str, che
         "client_name": client["name"], "client_phone": client.get("phone", ""),
         "client_email": client.get("email", ""),
         "notes": body.notes, "status": "confermato",
+        "series_id": series_id, "repeat_every_days": body.repeat_every_days if series_id else None,
         "created_by": created_by, "created_at": datetime.now(timezone.utc),
     }
     await db.appointments.insert_one(dict(doc))
     return to_appt(doc)
+
+
+async def insert_series(body: BookingIn, client: dict, created_by: str, check_hours: bool) -> BookingResult:
+    """First date must succeed; later dates of a repeating series are skipped when taken or closed."""
+    count = body.repeat_count if body.repeat_every_days else 1
+    series_id = str(uuid.uuid4()) if count > 1 else None
+    first = await insert_appointment(body, client, created_by, check_hours, series_id)
+    made, skipped = [first], []
+    for i in range(1, count):
+        d = (parse_date(body.date) + timedelta(days=i * body.repeat_every_days)).strftime("%Y-%m-%d")
+        try:
+            made.append(await insert_appointment(body.model_copy(update={"date": d}), client, created_by, check_hours, series_id))
+        except HTTPException:
+            skipped.append(d)
+    return BookingResult(appointments=made, skipped=skipped)
 
 
 def profile_complete(m: dict) -> bool:
@@ -246,7 +270,7 @@ async def shop_info():
     return PublicInfo(
         shop_name=SHOP_NAME, today=today_iso(TZ),
         barbers=await get_barbers(), services=await get_services(), hours=await get_hours(),
-        contacts=await get_contacts(),
+        contacts=await get_contacts(), theme=await get_theme(),
         photos=[media_item(m) for m in media if m["kind"] == "photo"],
         logo_url=media_item(logos[-1]).url if logos else None,
         stamps_required=STAMPS_REQUIRED, reward_price=REWARD_PRICE,
@@ -276,7 +300,7 @@ async def update_profile(body: ProfileIn, member: dict = Depends(current_member)
 
 
 # ---------- client booking ----------
-@router.post("/appointments", response_model=Appointment, status_code=201)
+@router.post("/appointments", response_model=BookingResult, status_code=201)
 async def book(body: BookingIn, member: dict = Depends(current_member)):
     if member.get("blocked"):
         raise HTTPException(status_code=403, detail="Il tuo account è bloccato. Contatta la barberia.")
@@ -286,7 +310,10 @@ async def book(body: BookingIn, member: dict = Depends(current_member)):
         "user_id": member["user_id"], "name": f"{member['first_name']} {member['last_name']}",
         "phone": member["phone"], "email": member.get("email", ""),
     }
-    return await insert_appointment(body, client, created_by=member["user_id"], check_hours=True)
+    result = await insert_series(body, client, created_by=member["user_id"], check_hours=True)
+    n = len(result.appointments)
+    await staff_notice("prenotazione", result.appointments[0].model_dump(), f" (serie di {n})" if n > 1 else "")
+    return result
 
 
 @router.get("/appointments/mine", response_model=list[Appointment])
@@ -296,16 +323,36 @@ async def my_appointments(member: dict = Depends(current_member)):
     return [to_appt(d) for d in docs]
 
 
-@router.post("/appointments/{appt_id}/cancel", response_model=Appointment)
-async def cancel(appt_id: str, member: dict = Depends(current_member)):
-    scope = {} if member["role"] == "staff" else {"client_user_id": member["user_id"]}
+def _too_late(doc: dict) -> bool:
+    start = datetime.strptime(f"{doc['date']} {doc['start']}", "%Y-%m-%d %H:%M").replace(tzinfo=ZoneInfo(TZ))
+    return start - datetime.now(ZoneInfo(TZ)) < timedelta(hours=CANCEL_MIN_HOURS)
+
+
+@router.post("/appointments/{appt_id}/cancel", response_model=list[Appointment])
+async def cancel(appt_id: str, series: bool = False, member: dict = Depends(current_member)):
+    """Cancel one appointment, or with ?series=true it and every later one of its series."""
+    staff = member["role"] == "staff"
+    scope = {} if staff else {"client_user_id": member["user_id"]}
     doc = await db.appointments.find_one({"id": appt_id, **scope}, {"_id": 0})
-    if not doc:
+    if not doc or doc["status"] == "cancellato":
         raise HTTPException(status_code=404, detail="Appuntamento non trovato")
-    if member["role"] != "staff" and (doc["date"], doc["start"]) <= (today_iso(TZ), now_hhmm()):
-        raise HTTPException(status_code=400, detail="Non puoi annullare un appuntamento passato")
-    await db.appointments.update_one({"id": appt_id}, {"$set": {"status": "cancellato"}})
-    return to_appt({**doc, "status": "cancellato"})
+    if not staff and _too_late(doc):
+        raise HTTPException(status_code=400, detail=f"Puoi disdire solo fino a {CANCEL_MIN_HOURS} ore prima. Chiama la barberia.")
+    targets = [doc]
+    if series and doc.get("series_id"):
+        later = await db.appointments.find(
+            {"series_id": doc["series_id"], "status": "confermato", "id": {"$ne": appt_id}, **scope,
+             "$or": [{"date": {"$gt": doc["date"]}}, {"date": doc["date"], "start": {"$gt": doc["start"]}}]},
+            {"_id": 0}).to_list(50)
+        targets += [d for d in later if staff or not _too_late(d)]
+    ids = [d["id"] for d in targets]
+    await db.appointments.update_many({"id": {"$in": ids}}, {"$set": {"status": "cancellato"}})
+    if staff and doc.get("client_user_id"):
+        await push_to_users([doc["client_user_id"]], "Appuntamento annullato",
+                            f"La barberia ha annullato {doc['service_name']} del {doc['date']} alle {doc['start']}", "/appuntamenti")
+    if not staff:
+        await staff_notice("disdetta", doc, f" (+{len(ids) - 1} della serie)" if len(ids) > 1 else "")
+    return [to_appt({**d, "status": "cancellato"}) for d in targets]
 
 
 # ---------- staff ----------
@@ -315,7 +362,7 @@ async def agenda(date: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$"), member: dict
     return [to_appt(d) for d in docs]
 
 
-@router.post("/staff/appointments", response_model=Appointment, status_code=201)
+@router.post("/staff/appointments", response_model=BookingResult, status_code=201)
 async def staff_book(body: StaffBookingIn, member: dict = Depends(require_staff)):
     if body.client_user_id:
         u = await db.users.find_one({"user_id": body.client_user_id}, {"_id": 0})
@@ -327,7 +374,7 @@ async def staff_book(body: StaffBookingIn, member: dict = Depends(require_staff)
         if not body.client_name.strip():
             raise HTTPException(status_code=422, detail="Inserisci il nome del cliente")
         client = {"user_id": None, "name": body.client_name.strip(), "phone": body.client_phone.strip()}
-    return await insert_appointment(body, client, created_by=member["user_id"], check_hours=False)
+    return await insert_series(body, client, created_by=member["user_id"], check_hours=False)
 
 
 @router.patch("/staff/appointments/{appt_id}/status", response_model=Appointment)
@@ -338,6 +385,23 @@ async def set_status(appt_id: str, body: StatusIn, member: dict = Depends(requir
     if not doc:
         raise HTTPException(status_code=404, detail="Appuntamento non trovato")
     return to_appt(doc)
+
+
+@router.patch("/staff/appointments/{appt_id}/stamp", response_model=Appointment)
+async def confirm_stamp(appt_id: str, body: StampConfirmIn, member: dict = Depends(require_staff)):
+    doc = await db.appointments.find_one({"id": appt_id, "status": "confermato"}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Appuntamento non trovato")
+    if not doc.get("client_user_id"):
+        raise HTTPException(status_code=400, detail="Solo i clienti registrati nell'app hanno la tessera")
+    if doc.get("reward"):
+        raise HTTPException(status_code=400, detail="Il taglio premio non dà bollino")
+    await db.appointments.update_one({"id": appt_id}, {"$set": {"stamp_confirmed": body.confirmed}})
+    if body.confirmed:
+        n = min(await stamps_of(doc["client_user_id"]), STAMPS_REQUIRED)
+        msg = "Tessera completa! Il prossimo taglio costa 10 €" if n >= STAMPS_REQUIRED else f"Hai {n} bollini su {STAMPS_REQUIRED}"
+        await push_to_users([doc["client_user_id"]], "Bollino aggiunto alla tessera", msg, "/tessera")
+    return to_appt({**doc, "stamp_confirmed": body.confirmed})
 
 
 @router.post("/staff/services", response_model=Service, status_code=201)
@@ -391,6 +455,12 @@ async def edit_hours(body: Hours, member: dict = Depends(require_staff)):
 @router.put("/staff/contacts", response_model=Contacts)
 async def edit_contacts(body: Contacts, member: dict = Depends(require_staff)):
     await db.settings.update_one({"key": "contacts"}, {"$set": body.model_dump()}, upsert=True)
+    return body
+
+
+@router.put("/staff/theme", response_model=Theme)
+async def edit_theme(body: Theme, member: dict = Depends(require_staff)):
+    await db.settings.update_one({"key": "theme"}, {"$set": body.model_dump()}, upsert=True)
     return body
 
 

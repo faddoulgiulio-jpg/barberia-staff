@@ -17,6 +17,7 @@ from clerk_auth import clerk_router
 from routers.shop import router as shop_router, ensure_defaults
 from routers.clients import router as clients_router
 from routers.media import router as media_router
+from routers.notify import router as notify_router
 
 
 @asynccontextmanager
@@ -43,6 +44,7 @@ async def root():
 api_router.include_router(shop_router)
 api_router.include_router(clients_router)
 api_router.include_router(media_router)
+api_router.include_router(notify_router)
 
 app.include_router(clerk_router)  # /api/clerk/config and /api/__clerk/*
 app.add_middleware(

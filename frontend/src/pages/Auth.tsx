@@ -3,7 +3,7 @@ import Logo from "@/components/Logo";
 
 function AuthShell({ children }: { children: React.ReactNode }) {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-8 bg-[radial-gradient(100%_60%_at_50%_0%,#3a2e1a_0%,#161616_70%)] px-4 py-10">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-8 bg-[radial-gradient(100%_60%_at_50%_0%,color-mix(in_srgb,var(--primary)_30%,var(--background))_0%,var(--background)_70%)] px-4 py-10">
       <Logo />
       {children}
     </main>

@@ -12,9 +12,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut, apiUpload } from "@/lib/api";
 import { compressImage } from "@/lib/image";
+import { applyTheme } from "@/components/ThemeApplier";
 import { durLabel, errMsg, euro, SERVICE_COLORS, useShop, WEEKDAYS } from "@/lib/shop";
 import { cn } from "@/lib/utils";
-import type { Barber, BarberUpdate, Contacts, Hours, MediaItem, Service, ServiceIn, UserRow, UsersList } from "@/lib/types";
+import type { Barber, BarberUpdate, Contacts, Theme, Hours, MediaItem, Service, ServiceIn, UserRow, UsersList } from "@/lib/types";
 
 const ROLE_LABEL: Record<string, string> = { staff: "Staff", cliente: "Cliente" };
 const DURATIONS = Array.from({ length: 12 }, (_, i) => (i + 1) * 15);
@@ -120,6 +121,9 @@ function HoursEditor({ hours }: { hours: Hours }) {
     setDays(days.map((d) => (d.weekday === wd ? { ...d, ranges: fn(d.ranges) } : d)));
   return (
     <div className="space-y-2" data-testid="hours-editor">
+      <p className="rounded-2xl border border-primary/30 bg-primary-container p-4 text-sm text-on-primary-container" data-testid="hours-calendar-note">
+        Il calendario non va creato: continua da solo, giorno dopo giorno e anno dopo anno. Gli orari settimanali qui sotto valgono per tutte le date future.
+      </p>
       {days.map((d) => (
         <div key={d.weekday} className="flex flex-wrap items-center gap-3 rounded-2xl bg-card px-4 py-3" data-testid={`hours-day-${d.weekday}`}>
           <label className="flex w-36 items-center gap-2 text-sm font-medium">
@@ -246,6 +250,55 @@ function ContactsTab({ initial }: { initial: Contacts }) {
   );
 }
 
+const PRESETS: { name: string; accent: string }[] = [
+  { name: "Verde militare", accent: "#8a9a5b" }, { name: "Tortora", accent: "#c9b29a" }, { name: "Oro", accent: "#e8b45a" },
+  { name: "Beige", accent: "#e4c79a" }, { name: "Bordeaux", accent: "#b5485a" }, { name: "Blu", accent: "#5b8fd6" }, { name: "Bianco", accent: "#f2f2f2" },
+];
+const BACKGROUNDS: { name: string; bg: string }[] = [
+  { name: "Nero", bg: "#161616" }, { name: "Nero assoluto", bg: "#0a0a0a" }, { name: "Antracite", bg: "#24262a" }, { name: "Verde scuro", bg: "#1a1f16" }, { name: "Marrone scuro", bg: "#1f1915" },
+];
+
+function ColorsTab({ initial }: { initial: Theme }) {
+  const qc = useQueryClient();
+  const [t, setT] = useState(initial);
+  const preview = (n: Theme) => { setT(n); applyTheme(n); };
+  const save = useMutation({
+    mutationFn: (b: Theme) => apiPut<Theme>("/staff/theme", b),
+    onSuccess: () => { toast.success("Colori salvati per tutta l'app"); void qc.invalidateQueries({ queryKey: ["shop"] }); },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  const Swatch = ({ color, active, onClick, label, tid }: { color: string; active: boolean; onClick: () => void; label: string; tid: string }) => (
+    <button type="button" onClick={onClick} data-testid={tid} className={cn("flex items-center gap-2 rounded-xl border px-3 py-2 text-sm transition-colors", active ? "border-primary bg-primary-container" : "hover:border-primary/50")}>
+      <span className="size-5 rounded-full border border-white/20" style={{ background: color }} />{label}
+    </button>
+  );
+  return (
+    <div className="max-w-2xl space-y-5" data-testid="colors-tab">
+      <section className="rounded-2xl bg-card p-5">
+        <h3 className="font-semibold">Colore principale (sfondo)</h3>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {BACKGROUNDS.map((b) => <Swatch key={b.bg} color={b.bg} label={b.name} active={t.background === b.bg} onClick={() => preview({ ...t, background: b.bg })} tid={`theme-bg-${b.bg.slice(1)}`} />)}
+          <label className="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm">Altro <input type="color" value={t.background} onChange={(e) => preview({ ...t, background: e.target.value })} data-testid="theme-bg-custom" className="size-6 cursor-pointer bg-transparent" /></label>
+        </div>
+      </section>
+      <section className="rounded-2xl bg-card p-5">
+        <h3 className="font-semibold">Colore a contrasto</h3>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {PRESETS.map((p) => <Swatch key={p.accent} color={p.accent} label={p.name} active={t.accent === p.accent} onClick={() => preview({ ...t, accent: p.accent })} tid={`theme-accent-${p.accent.slice(1)}`} />)}
+          <label className="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm">Altro <input type="color" value={t.accent} onChange={(e) => preview({ ...t, accent: e.target.value })} data-testid="theme-accent-custom" className="size-6 cursor-pointer bg-transparent" /></label>
+        </div>
+      </section>
+      <div className="flex items-center gap-3 rounded-2xl bg-card p-4">
+        <span className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Anteprima pulsante</span>
+        <span className="text-primary">Testo a contrasto</span>
+        <Button className="ml-auto" disabled={save.isPending} onClick={() => save.mutate(t)} data-testid="theme-save-button">
+          {save.isPending && <Loader2 className="animate-spin" />} Salva colori
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function StaffUsersTab() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["staff-users"], queryFn: () => apiGet<UsersList>("/staff/users") });
@@ -292,6 +345,7 @@ export default function StaffSettings() {
           <TabsTrigger value="barbieri" data-testid="settings-tab-barbers">Barbieri</TabsTrigger>
           <TabsTrigger value="orari" data-testid="settings-tab-hours">Orari</TabsTrigger>
           <TabsTrigger value="contatti" data-testid="settings-tab-contacts">Contatti</TabsTrigger>
+          <TabsTrigger value="colori" data-testid="settings-tab-colors">Colori</TabsTrigger>
           <TabsTrigger value="staff" data-testid="settings-tab-staff">Staff</TabsTrigger>
         </TabsList>
         <TabsContent value="servizi">
@@ -314,6 +368,7 @@ export default function StaffSettings() {
         </TabsContent>
         <TabsContent value="orari">{shop.data && <HoursEditor hours={shop.data.hours} />}</TabsContent>
         <TabsContent value="contatti">{shop.data && <ContactsTab initial={shop.data.contacts} />}</TabsContent>
+        <TabsContent value="colori">{shop.data && <ColorsTab initial={shop.data.theme} />}</TabsContent>
         <TabsContent value="staff"><StaffUsersTab /></TabsContent>
       </Tabs>
     </StaffLayout>

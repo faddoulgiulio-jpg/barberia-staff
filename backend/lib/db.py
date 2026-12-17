@@ -39,6 +39,11 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("is_deleted", ASCENDING), ("created_at", ASCENDING)], name="live_created"),
     ],
+    "push_subs": [IndexModel([("endpoint", ASCENDING)], name="endpoint", unique=True),
+                  IndexModel([("user_id", ASCENDING)], name="user_id")],
+    "notifications": [IndexModel([("created_at", DESCENDING)], name="created_desc")],
+    "cron_runs": [IndexModel([("run_id", ASCENDING)], name="run_id", unique=True),
+                  IndexModel([("at", ASCENDING)], name="at_ttl", expireAfterSeconds=7 * 86400)],
     "blocked_emails": [IndexModel([("email", ASCENDING)], name="email", unique=True)],
 }
 

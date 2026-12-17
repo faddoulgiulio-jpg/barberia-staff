@@ -1,0 +1,123 @@
+{
+  "iteration": 1,
+  "summary": "Ran full backend pytest suite (7 tests, all passing) and 9 browser checks covering all 8 acceptance_matrix criteria. Fixed a flaky/fragile backend test (cancel-2h rule collided with a pre-existing same-day appointment) and added 3 new backend test files for previously-uncovered API-bearing criteria (recurring booking client/staff series shape, loyalty stamp confirm). Added 1 new browser check (staff-confirms-loyalty-stamp) for the previously-uncovered loyalty stamp UI flow. No application bugs found.",
+  "passed": 16,
+  "failed": 0,
+  "bugs": [],
+  "action_items": [],
+  "retest_needed": false,
+  "checks": [
+    {
+      "criterion": "Customer bug: staff must be able to see the client app (no auto-redirect)",
+      "name": "staff-sees-client-home",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Signed in as staff+clerk_test@example.com via Clerk sign-in ticket, navigated to /, hero-banner/home-greeting/service cards/client-bottom-nav all visible, URL stayed on / (not redirected to /staff). hero-staff-agenda-link visible and clicking it navigates to /staff (agenda-grid visible)."
+    },
+    {
+      "criterion": "Customer bug: StaffLayout has 'App cliente' link back to /",
+      "name": "staff-to-client-link-navigates",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "On /staff, staff-to-client-link text 'App cliente' visible; clicking navigates to / (not /staff) and hero-banner renders."
+    },
+    {
+      "criterion": "Guest browsing",
+      "name": "guest-browses-and-sees-booking-signup",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Signed-out visit to /: hero-banner + service cards visible; clicking a service opens /prenota/:id showing both barbers (Giulio, Piergiorgio); tapping a free slot shows booking-signup-link instead of booking."
+    },
+    {
+      "criterion": "Recurring booking (client) - UI",
+      "name": "client-recurring-booking-and-cancel-series",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Signed in as client, booked a slot with repeat-every-select='Ogni 7 giorni', landed on /appuntamenti showing >=2 rows labeled 'Ogni 7 giorni'; appointment-cancel-series-button visible and cancelling shows 'annullat...' toast."
+    },
+    {
+      "criterion": "Recurring booking (client) - API shape",
+      "name": "test_tscheck_recurring_booking_client.py::test_client_recurring_booking_creates_series_and_cancels",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/appointments {repeat_every_days:7, repeat_count:4} -> 201 {appointments:[4 items],skipped:[]}; all share one series_id; dates exactly 7 days apart; POST /api/appointments/{id}/cancel?series=true -> 200 with all 4 status='cancellato'."
+    },
+    {
+      "criterion": "Recurring booking (staff) - UI",
+      "name": "staff-recurring-booking-and-notices",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Staff new-appointment dialog has repeat-every-select; creating a walk-in series with 'Ogni 7 giorni' shows toast 'N appuntamenti creati'; detail dialog offers detail-cancel-series-button, used to clean up the fixture row."
+    },
+    {
+      "criterion": "Recurring booking (staff) - API shape",
+      "name": "test_tscheck_recurring_booking_staff.py::test_staff_recurring_booking_creates_series_and_cancels",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/staff/appointments {repeat_every_days:7, repeat_count:4} -> 201 {appointments:[4 items],skipped:[]}, one shared series_id; cancel?series=true -> 200, all 4 cancelled."
+    },
+    {
+      "criterion": "Client cancel limit (<2h rejected, staff always allowed)",
+      "name": "test_tscheck_cancel_2hour_rule.py::test_cancel_within_2_hours_rejected / test_cancel_far_in_future_allowed",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "Client cancel of an appointment starting in 30 min -> 400 {detail:'...2 ore...'}; staff cancel of the same appointment -> 200. Client cancel of an appointment 20 days out -> 200, status='cancellato'. (Fixed a fragile fixture that could collide with an existing same-day booking by picking a slot via GET /api/availability instead of a fixed +30min offset.)"
+    },
+    {
+      "criterion": "Loyalty stamp confirm button - API",
+      "name": "test_tscheck_loyalty_stamp_confirm.py::test_staff_confirm_and_remove_loyalty_stamp",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "PATCH /api/staff/appointments/{id}/stamp {confirmed:true} -> 200 stamp_confirmed:true, then GET /api/me stamps == stamps_before+1; toggling {confirmed:false} -> stamps back to stamps_before."
+    },
+    {
+      "criterion": "Loyalty stamp confirm button - UI",
+      "name": "staff-confirms-loyalty-stamp",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Created a 'Taglio' appointment for the app client (Mario Rossi) via staff UI, opened agenda-appointment card, clicked detail-confirm-stamp-button -> toast 'Bollino confermato sulla tessera'; reopened and toggled off -> toast 'Bollino tolto'; fixture appointment cancelled afterwards. Note: confirming the stamp triggers an agenda refetch that closes the open detail dialog (its appt prop goes stale) - app behavior, not treated as a bug since the toast and card state confirm success."
+    },
+    {
+      "criterion": "Staff notices on client booking",
+      "name": "staff-recurring-booking-and-notices",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "After a client books a slot, staff bell shows staff-notices-badge; opening staff-notices-sheet shows an entry matching /ha prenotato/."
+    },
+    {
+      "criterion": "Theme (Colori) default green + no 'app chiusa' leakage",
+      "name": "theme-black-beige-no-app-chiusa",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Ran against the public preview URL. Client home background rgb(22,22,22) (near-black per dark theme), CSS var --primary == #8a9a5b (default verde militare, matches briefing default); no 'app chiusa' text found on home or in staff notices sheet."
+    },
+    {
+      "criterion": "Add to calendar",
+      "name": "client-add-to-calendar",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "On /appuntamenti, appointment-calendar-button opens a menu with iPhone (.ics) and Google Calendar items; downloaded .ics starts with BEGIN:VCALENDAR and has DTSTART;TZID=Europe/Rome; Google item opens a calendar.google.com/calendar/render URL with an encoded dates= param."
+    },
+    {
+      "criterion": "Web push (spec deviation - API only, not testable headless)",
+      "name": "curl /api/push/public-key",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "GET /api/push/public-key -> 200 {\"public_key\":\"BO3i...\"} (non-empty VAPID key)."
+    },
+    {
+      "criterion": "Reminder emails cron (spec deviation - 401 without auth expected)",
+      "name": "test_tscheck_reminders_cron.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "Pre-existing test file; POST /api/cron/reminders without Bearer WEBHOOK_CRON_SECRET -> 401; with correct secret -> 200."
+    },
+    {
+      "criterion": "Guest booking happy path sanity (client sign-in + booking)",
+      "name": "client-books-free-slot",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Signed-in client home-greeting shows 'Mario'; booking a free slot via confirm dialog lands on /appuntamenti with the booked service name visible."
+    }
+  ]
+}

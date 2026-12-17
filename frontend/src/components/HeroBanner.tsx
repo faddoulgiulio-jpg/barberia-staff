@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Bell, UserRound } from "lucide-react";
+import { Bell, LayoutGrid, UserRound } from "lucide-react";
 import Logo from "@/components/Logo";
 import { useMe, useShop } from "@/lib/shop";
 import { cn } from "@/lib/utils";
@@ -20,12 +20,12 @@ export default function HeroBanner() {
   const signedIn = !!me.data;
 
   return (
-    <section className="relative h-[58dvh] min-h-[380px] overflow-hidden rounded-b-[2.5rem] bg-[radial-gradient(120%_80%_at_50%_0%,#3a2e1a_0%,#161616_70%)]" data-testid="hero-banner">
+    <section className="relative h-[58dvh] min-h-[380px] overflow-hidden rounded-b-[2.5rem] bg-[radial-gradient(120%_80%_at_50%_0%,color-mix(in_srgb,var(--primary)_35%,var(--background))_0%,var(--background)_70%)]" data-testid="hero-banner">
       {photos.map((p, i) => (
         <img key={p.id} src={p.url} alt="" data-testid={`hero-photo-${i}`}
           className={cn("absolute inset-0 size-full object-cover transition-opacity duration-1000", i === current ? "opacity-100" : "opacity-0")} />
       ))}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/10 to-[#e8b45a]/70" />
+      <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/10 to-primary/70" />
 
       <div className="relative z-10 flex items-center gap-4 px-5 pt-[max(env(safe-area-inset-top),1.25rem)]">
         <Link to={signedIn ? "/profilo" : "/sign-in"} aria-label="Profilo" data-testid="hero-profile-button"
@@ -34,7 +34,7 @@ export default function HeroBanner() {
         </Link>
         <p className="min-w-0 flex-1 text-[1.65rem] leading-tight font-light text-white" data-testid="home-greeting">
           Ciao<br />
-          <span className="font-normal">{signedIn ? `${me.data?.first_name} ${me.data?.last_name}` : "benvenuto"}</span>
+          <span className="font-normal">{signedIn && me.data?.first_name ? `${me.data.first_name} ${me.data.last_name}` : "benvenuto"}</span>
         </p>
         {signedIn ? (
           <Link to="/messaggi" aria-label="Messaggi" data-testid="hero-messages-button"
@@ -50,6 +50,15 @@ export default function HeroBanner() {
           <Link to="/sign-in" className="rounded-full bg-black/50 px-4 py-2 text-sm font-medium text-white backdrop-blur hover:bg-black/70" data-testid="hero-signin-link">Accedi</Link>
         )}
       </div>
+
+      {me.data?.role === "staff" && (
+        <div className="relative z-10 mt-3 px-5">
+          <Link to="/staff" data-testid="hero-staff-agenda-link"
+            className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-lg transition-transform hover:scale-[1.02]">
+            <LayoutGrid className="size-4" /> Vai all'agenda staff
+          </Link>
+        </div>
+      )}
 
       <div className="absolute inset-x-0 bottom-8 z-10 flex flex-col items-center">
         <Logo />

@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Gift, Loader2, Phone, Plus, RefreshCw, Trash2, UserX } from "lucide-react";
+import { BadgeCheck, Gift, Loader2, Phone, Plus, RefreshCw, Repeat, Ticket, Trash2, UserX } from "lucide-react";
 import { toast } from "sonner";
 import StaffLayout from "@/components/StaffLayout";
 import DayStrip from "@/components/DayStrip";
 import ClientPicker from "@/components/ClientPicker";
+import RepeatPicker from "@/components/RepeatPicker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -13,9 +14,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { apiGet, apiPatch, apiPost } from "@/lib/api";
-import { durLabel, errMsg, euro, fmtMin, longDate, toMin, useShop, weekdayOf } from "@/lib/shop";
+import { durLabel, errMsg, euro, fmtMin, longDate, shortDate, toMin, useShop, weekdayOf } from "@/lib/shop";
 import { cn } from "@/lib/utils";
-import type { Appointment, ClientRow, StaffBookingIn, StatusIn } from "@/lib/types";
+import type { Appointment, BookingResult, ClientRow, RepeatDays, StaffBookingIn, StampConfirmIn, StatusIn } from "@/lib/types";
 
 const PX = 1.9; // pixel per minuto → 15 min ≈ 28px
 const STEP = 15;
@@ -29,18 +30,22 @@ function NewAppointmentDialog({ date, draft, onClose }: { date: string; draft: D
   const [form, setForm] = useState(blank);
   const [kind, setKind] = useState<"registrato" | "nuovo">("registrato");
   const [client, setClient] = useState<ClientRow | null>(null);
+  const [repeat, setRepeat] = useState<{ every: RepeatDays | null; count: number }>({ every: null, count: 1 });
   const [lastDraft, setLastDraft] = useState<Draft | null>(null);
   if (draft !== lastDraft) {
     setLastDraft(draft);
     if (draft) {
       setForm({ ...blank, service_id: shop.data?.services[0]?.id ?? "", barber_id: draft.barber_id, start: draft.start });
       setClient(null);
+      setRepeat({ every: null, count: 1 });
     }
   }
   const create = useMutation({
-    mutationFn: (body: StaffBookingIn) => apiPost<Appointment>("/staff/appointments", body),
-    onSuccess: (a) => {
-      toast.success(`Appuntamento aggiunto alle ${a.start}${a.reward ? " (premio fedeltà)" : ""}`);
+    mutationFn: (body: StaffBookingIn) => apiPost<BookingResult>("/staff/appointments", body),
+    onSuccess: (r) => {
+      const a = r.appointments[0];
+      toast.success(r.appointments.length > 1 ? `${r.appointments.length} appuntamenti creati (ogni ${a.repeat_every_days} giorni)` : `Appuntamento aggiunto alle ${a.start}${a.reward ? " (premio fedeltà)" : ""}`);
+      if (r.skipped.length) toast.warning(`Date saltate perché occupate: ${r.skipped.map(shortDate).join(", ")}`, { duration: 8000 });
       void qc.invalidateQueries({ queryKey: ["agenda"] });
       void qc.invalidateQueries({ queryKey: ["availability"] });
       void qc.invalidateQueries({ queryKey: ["staff-clients"] });
@@ -62,7 +67,7 @@ function NewAppointmentDialog({ date, draft, onClose }: { date: string; draft: D
         <form className="space-y-3" onSubmit={(e) => {
           e.preventDefault();
           if (!valid) return;
-          create.mutate({ ...form, date, client_user_id: kind === "registrato" ? client?.user_id ?? null : null,
+          create.mutate({ ...form, date, repeat_every_days: repeat.every, repeat_count: repeat.every ? repeat.count : 1, client_user_id: kind === "registrato" ? client?.user_id ?? null : null,
             client_name: kind === "nuovo" ? form.client_name : "", client_phone: kind === "nuovo" ? form.client_phone : "" });
         }}>
           <Tabs value={kind} onValueChange={(v) => setKind(v as "registrato" | "nuovo")}>
@@ -113,6 +118,7 @@ function NewAppointmentDialog({ date, draft, onClose }: { date: string; draft: D
           </div>
           <Textarea placeholder="Note (facoltativo)" value={form.notes} maxLength={200} data-testid="staff-new-notes-input"
             onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+          <RepeatPicker every={repeat.every} count={repeat.count} onChange={(every, count) => setRepeat({ every, count })} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>Annulla</Button>
             <Button type="submit" disabled={!valid || create.isPending} data-testid="staff-new-submit-button">
@@ -134,8 +140,8 @@ function DetailDialog({ appt, onClose }: { appt: Appointment | null; onClose: ()
     onClose();
   };
   const cancel = useMutation({
-    mutationFn: (id: string) => apiPost<Appointment>(`/appointments/${id}/cancel`),
-    onSuccess: () => { toast.success("Appuntamento cancellato"); refresh(); },
+    mutationFn: ({ id, series }: { id: string; series: boolean }) => apiPost<Appointment[]>(`/appointments/${id}/cancel${series ? "?series=true" : ""}`),
+    onSuccess: (list) => { toast.success(list.length > 1 ? `${list.length} appuntamenti cancellati` : "Appuntamento cancellato"); refresh(); },
     onError: (e) => toast.error(errMsg(e)),
   });
   const status = useMutation({
@@ -143,6 +149,12 @@ function DetailDialog({ appt, onClose }: { appt: Appointment | null; onClose: ()
     onSuccess: (a) => { toast.success(a.status === "assente" ? "Segnato come non presentato" : "Segnato come presente"); refresh(); },
     onError: (e) => toast.error(errMsg(e)),
   });
+  const stamp = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: StampConfirmIn }) => apiPatch<Appointment>(`/staff/appointments/${id}/stamp`, body),
+    onSuccess: (a) => { toast.success(a.stamp_confirmed ? "Bollino confermato sulla tessera" : "Bollino tolto"); refresh(); },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  const canStamp = !!appt?.client_user_id && !appt.reward && appt.status === "confermato";
   return (
     <Dialog open={!!appt} onOpenChange={(o) => !o && onClose()}>
       <DialogContent data-testid="staff-appointment-detail-dialog">
@@ -165,15 +177,29 @@ function DetailDialog({ appt, onClose }: { appt: Appointment | null; onClose: ()
                 </div>
               ))}
             </dl>
+            {canStamp && (
+              <Button size="lg" className="h-12 w-full" variant={appt.stamp_confirmed ? "outline" : "default"} disabled={stamp.isPending}
+                data-testid="detail-confirm-stamp-button"
+                onClick={() => stamp.mutate({ id: appt.id, body: { confirmed: !appt.stamp_confirmed } })}>
+                {stamp.isPending ? <Loader2 className="animate-spin" /> : appt.stamp_confirmed ? <BadgeCheck /> : <Ticket />}
+                {appt.stamp_confirmed ? "Bollino confermato · tocca per togliere" : "Conferma bollino tessera"}
+              </Button>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <Button variant="outline" disabled={status.isPending} data-testid="detail-noshow-button"
                 onClick={() => status.mutate({ id: appt.id, body: { status: appt.status === "assente" ? "confermato" : "assente" } })}>
                 <UserX /> {appt.status === "assente" ? "Era presente" : "Non presentato"}
               </Button>
               <Button variant="outline" className="text-destructive hover:text-destructive" disabled={cancel.isPending} data-testid="detail-cancel-appointment-button"
-                onClick={() => { if (window.confirm("Cancellare questo appuntamento?")) cancel.mutate(appt.id); }}>
+                onClick={() => { if (window.confirm("Cancellare questo appuntamento?")) cancel.mutate({ id: appt.id, series: false }); }}>
                 {cancel.isPending ? <Loader2 className="animate-spin" /> : <Trash2 />} Cancella
               </Button>
+              {appt.series_id && (
+                <Button variant="outline" className="col-span-2 text-destructive hover:text-destructive" disabled={cancel.isPending} data-testid="detail-cancel-series-button"
+                  onClick={() => { if (window.confirm("Cancellare questo e tutti i successivi della serie?")) cancel.mutate({ id: appt.id, series: true }); }}>
+                  <Repeat /> Cancella tutta la serie (ogni {appt.repeat_every_days} giorni)
+                </Button>
+              )}
               {appt.client_phone && (
                 <a href={`tel:${appt.client_phone.replace(/\s/g, "")}`} data-testid="detail-call-link"
                   className="col-span-2 inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90">
@@ -239,8 +265,8 @@ export default function StaffAgenda() {
         </div>
       </div>
 
-      <div className="mt-4 overflow-clip rounded-2xl border bg-[#0c0c0c]" data-testid="agenda-grid">
-        <div className="sticky top-16 z-10 grid grid-cols-[52px_1fr_1fr] border-b bg-[#2a2a2a] sm:grid-cols-[64px_1fr_1fr]">
+      <div className="mt-4 overflow-clip rounded-2xl border bg-background" data-testid="agenda-grid">
+        <div className="sticky top-16 z-10 grid grid-cols-[52px_1fr_1fr] border-b bg-surface-container sm:grid-cols-[64px_1fr_1fr]">
           <div />
           {barbers.map((b) => (
             <div key={b.id} className="border-l border-white/20 px-2 py-4 text-center" data-testid={`agenda-column-header-${b.id}`}>
@@ -281,10 +307,10 @@ export default function StaffAgenda() {
                       className={cn("absolute inset-x-1 z-[1] overflow-hidden rounded-xl px-2.5 py-1.5 text-left text-white shadow-md transition-[filter,transform] hover:brightness-110 active:scale-[0.99]",
                         absent && "opacity-45 line-through")}
                       style={{ top: top + 1.5, height: h, background: a.color }}>
-                      <p className="truncate text-sm font-semibold leading-tight">{a.client_name}</p>
+                      <p className="flex items-center gap-1 truncate text-sm font-semibold leading-tight">{a.stamp_confirmed && <BadgeCheck className="size-3.5 shrink-0" />}{a.client_name}</p>
                       {h > 40 && <p className="truncate text-xs leading-tight opacity-90">{a.service_name}</p>}
                       {h > 56 && <p className="truncate text-xs leading-tight tnum opacity-90">{a.start} - {a.end} ({durLabel(a.duration_min)})</p>}
-                      {h > 80 && <p className="mt-1 flex items-center gap-1 text-lg font-semibold tnum">{euro(a.price)}{a.reward && <Gift className="size-4" />}</p>}
+                      {h > 80 && <p className="mt-1 flex items-center gap-1 text-lg font-semibold tnum">{euro(a.price)}{a.reward && <Gift className="size-4" />}{a.series_id && <Repeat className="size-4" />}</p>}
                     </button>
                   );
                 })}

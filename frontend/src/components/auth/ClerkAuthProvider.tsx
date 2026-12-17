@@ -5,8 +5,8 @@ import { beginSession, configureAuthSession } from "@/lib/session";
 
 const appearance = {
   variables: {
-    colorPrimary: "#e8b45a",
-    colorPrimaryForeground: "#1a1406",
+    colorPrimary: "#8a9a5b",
+    colorPrimaryForeground: "#121212",
     colorBackground: "#212121",
     colorForeground: "#f4f1ea",
     colorMutedForeground: "#a8a39a",

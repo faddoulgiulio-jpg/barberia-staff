@@ -26,3 +26,10 @@ stamps = completed visits (confermato, end passed, non-reward) + stamp_adjust �
 - Client: Home (photo banner auto-rotating + logo + "Ciao nome" + bell w/ unread, services list) → /prenota/:id (2 barbers, 5-day strip + calendar, slots) → confirm → /appuntamenti. Bottom nav: Home, Prenotazioni, + (service sheet), Tessera, Info. /profilo (edit, logout, delete account), /messaggi.
 - Staff: /staff agenda (2 columns, 15' grid, colored blocks by service, tap empty cell → new appt for app client or walk-in, tap appt → no-show/cancel/call), /staff/clienti (search, stamps ±, message, block, delete), /staff/messaggi (to all or one), /staff/impostazioni (Servizi, Foto e logo, Barbieri, Orari, Contatti, Staff roles). Staff on "/" redirect to /staff ("/?vista=cliente" shows client view).
 EOF
+## Recurring, cancellation, notifications (v3)
+- Booking (client POST /api/appointments, staff POST /api/staff/appointments) accepts repeat_every_days (7|14|21|28) + repeat_count (total, ≤12); returns BookingResult {appointments, skipped}. Later dates that are taken/closed are skipped. series_id groups them; POST /api/appointments/{id}/cancel?series=true cancels it + later ones. Cancel returns list[Appointment].
+- Clients may cancel only ≥2h before start (400 otherwise); staff always.
+- Staff notices: db.notifications on client booking/cancel; GET /api/staff/notifications, POST /api/staff/notifications/read; bell in StaffLayout.
+- Web push (PWA: public/sw.js + manifest.webmanifest; VAPID keys in backend/.env; pywebpush). POST /api/push/subscribe. Staff get push on book/cancel, clients get push reminders and staff-cancellations. iPhone needs "Aggiungi alla schermata Home" first.
+- Reminders: .emergent/crons.yml every 15 min → POST /api/cron/reminders (Bearer WEBHOOK_CRON_SECRET) → email (Emergent managed) + push: "day" when start within 24h (only if booked >24h ahead), "soon" within 45 min (flags reminder_day_sent / reminder_soon_sent).
+- Staff on "/" now see the client app (button "Vai all'agenda staff" in banner); StaffLayout has "App cliente" link.

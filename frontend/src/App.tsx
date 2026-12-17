@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import ClerkAuthProvider from "@/components/auth/ClerkAuthProvider";
 import Gate from "@/components/auth/RequireAuth";
+import ThemeApplier from "@/components/ThemeApplier";
 import Home from "@/pages/Home";
 import Book from "@/pages/Book";
 import MyBookings from "@/pages/MyBookings";
@@ -19,6 +20,7 @@ import { SignInPage, SignUpPage } from "@/pages/Auth";
 export default function App() {
   return (
     <ClerkAuthProvider>
+      <ThemeApplier />
       <Routes>
         <Route path="/sign-in/*" element={<SignInPage />} />
         <Route path="/sign-up/*" element={<SignUpPage />} />

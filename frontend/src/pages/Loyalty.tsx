@@ -13,7 +13,7 @@ export default function Loyalty() {
 
   return (
     <ClientLayout title="Tessera fedeltà">
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#e8b45a] via-[#c9963f] to-[#8a6424] p-6 text-[#1a1406] shadow-2xl" data-testid="loyalty-card">
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary via-primary/80 to-primary/45 p-6 text-primary-foreground shadow-2xl" data-testid="loyalty-card">
         <div className="absolute -top-10 -right-10 size-40 rounded-full border border-black/10" />
         <div className="absolute -right-4 -bottom-16 size-48 rounded-full border border-black/10" />
         <p className="text-xs font-semibold uppercase tracking-[0.3em] opacity-70">L'officina del barbiere</p>
@@ -23,7 +23,7 @@ export default function Loyalty() {
           {Array.from({ length: required }).map((_, i) => (
             <div key={i} data-testid={`loyalty-stamp-${i + 1}`} data-filled={i < stamps}
               className={cn("grid aspect-square place-items-center rounded-full border-2 transition-colors",
-                i < stamps ? "border-[#1a1406] bg-[#1a1406] text-[#e8b45a]" : "border-[#1a1406]/30 border-dashed")}>
+                i < stamps ? "border-background bg-background text-primary" : "border-current/30 border-dashed")}>
               {i < stamps ? <Scissors className="size-5" /> : <span className="text-sm font-medium opacity-40 tnum">{i + 1}</span>}
             </div>
           ))}
@@ -40,7 +40,7 @@ export default function Loyalty() {
           <p className="text-base">Ti mancano <span className="font-semibold text-primary">{required - stamps}</span> bollini al premio.</p>
         )}
         <ul className="mt-4 space-y-2 text-muted-foreground">
-          <li>• Ogni appuntamento completato vale 1 bollino.</li>
+          <li>• A fine servizio il barbiere conferma il bollino sulla tua tessera.</li>
           <li>• Con {required} bollini il prossimo {eligible.toLowerCase()} costa {euro(shop.data?.reward_price ?? 10)}.</li>
           <li>• Usato il premio, la tessera riparte da zero.</li>
         </ul>

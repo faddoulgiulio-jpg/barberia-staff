@@ -59,6 +59,11 @@ class Contacts(BaseModel):
     whatsapp: str = Field(default="", max_length=30)
 
 
+class Theme(BaseModel):
+    background: str = Field(default="#161616", pattern=COLOR)  # main colour (dark)
+    accent: str = Field(default="#8a9a5b", pattern=COLOR)      # contrast colour (verde militare)
+
+
 class MediaItem(BaseModel):
     id: str
     kind: Literal["photo", "logo"]
@@ -72,6 +77,7 @@ class PublicInfo(BaseModel):
     services: list[Service]
     hours: Hours
     contacts: Contacts
+    theme: Theme
     photos: list[MediaItem]
     logo_url: Optional[str] = None
     stamps_required: int
@@ -112,6 +118,8 @@ class BookingIn(BaseModel):
     date: str = Field(pattern=DATE)
     start: str = Field(pattern=HHMM)
     notes: str = Field(default="", max_length=200)
+    repeat_every_days: Optional[Literal[7, 14, 21, 28]] = None
+    repeat_count: int = Field(default=1, ge=1, le=12)  # total appointments in the series
 
 
 class StaffBookingIn(BookingIn):
@@ -142,7 +150,51 @@ class Appointment(BaseModel):
     status: AppointmentStatus
     reward: bool = False
     color: str = "#1d7fc4"
+    series_id: Optional[str] = None
+    repeat_every_days: Optional[int] = None
+    stamp_confirmed: bool = False
     created_at: datetime
+
+
+class BookingResult(BaseModel):
+    appointments: list[Appointment]
+    skipped: list[str]  # dates of the series that were taken or closed
+
+
+class PushKey(BaseModel):
+    public_key: str
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(max_length=200)
+    auth: str = Field(max_length=100)
+
+
+class PushSubIn(BaseModel):
+    endpoint: str = Field(pattern=r"^https://", max_length=1000)
+    keys: PushKeys
+
+
+class PushUnsubIn(BaseModel):
+    endpoint: str = Field(max_length=1000)
+
+
+class StaffNotice(BaseModel):
+    id: str
+    kind: Literal["prenotazione", "disdetta"]
+    text: str
+    appointment_id: str
+    date: str
+    created_at: datetime
+
+
+class StaffNotices(BaseModel):
+    unread: int
+    items: list[StaffNotice]
+
+
+class StampConfirmIn(BaseModel):
+    confirmed: bool
 
 
 class StatusIn(BaseModel):

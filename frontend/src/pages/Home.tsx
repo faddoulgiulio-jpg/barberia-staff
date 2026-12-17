@@ -1,8 +1,9 @@
-import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, ChevronRight, Scissors, Sparkles } from "lucide-react";
 import ClientLayout from "@/components/ClientLayout";
 import HeroBanner from "@/components/HeroBanner";
+import PushCard from "@/components/PushCard";
 import { apiGet } from "@/lib/api";
 import { durLabel, euro, shortDate, useMe, useShop } from "@/lib/shop";
 import type { Appointment } from "@/lib/types";
@@ -15,9 +16,7 @@ export default function Home() {
     queryFn: () => apiGet<Appointment[]>("/appointments/mine"),
     enabled: !!me.data,
   });
-  const [params] = useSearchParams();
   const today = shop.data?.today ?? "";
-  if (me.data?.role === "staff" && params.get("vista") !== "cliente") return <Navigate to="/staff" replace />;
   const next = (mine.data ?? [])
     .filter((a) => a.status === "confermato" && a.date >= today)
     .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0];
@@ -51,6 +50,7 @@ export default function Home() {
           </Link>
         )}
 
+        {me.data && <PushCard className="mt-6" hideWhenOn text="Ricevi il promemoria il giorno prima e 30 minuti prima." />}
         <section className="mt-8" data-testid="services-section">
           {shop.isPending && <div className="space-y-3">{[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-xl bg-muted" />)}</div>}
           {shop.isError && <p className="rounded-xl border p-4 text-sm text-muted-foreground">Servizi non disponibili al momento.</p>}

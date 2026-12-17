@@ -5,13 +5,14 @@ import { ArrowLeft, Check, Gift, Loader2, Moon, Sun } from "lucide-react";
 import { toast } from "sonner";
 import ClientLayout from "@/components/ClientLayout";
 import DayStrip from "@/components/DayStrip";
+import RepeatPicker from "@/components/RepeatPicker";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { apiGet, apiPost } from "@/lib/api";
-import { durLabel, errMsg, euro, longDate, useMe, useShop } from "@/lib/shop";
+import { durLabel, errMsg, euro, longDate, shortDate, useMe, useShop } from "@/lib/shop";
 import { cn } from "@/lib/utils";
-import type { Appointment, Availability, BookingIn } from "@/lib/types";
+import type { Availability, BookingIn, BookingResult, RepeatDays } from "@/lib/types";
 
 export default function Book() {
   const { serviceId = "" } = useParams();
@@ -24,6 +25,7 @@ export default function Book() {
   const [date, setDate] = useState("");
   const [slot, setSlot] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
+  const [repeat, setRepeat] = useState<{ every: RepeatDays | null; count: number }>({ every: null, count: 1 });
 
   const today = shop.data?.today ?? "";
   const activeBarber = barberId || shop.data?.barbers[0]?.id || "";
@@ -40,9 +42,11 @@ export default function Book() {
   });
 
   const book = useMutation({
-    mutationFn: (body: BookingIn) => apiPost<Appointment>("/appointments", body),
-    onSuccess: async (a) => {
-      toast.success(`Prenotato! ${longDate(a.date)} alle ${a.start}`);
+    mutationFn: (body: BookingIn) => apiPost<BookingResult>("/appointments", body),
+    onSuccess: async (r) => {
+      const a = r.appointments[0];
+      toast.success(r.appointments.length > 1 ? `Prenotati ${r.appointments.length} appuntamenti, dal ${longDate(a.date)} alle ${a.start}` : `Prenotato! ${longDate(a.date)} alle ${a.start}`);
+      if (r.skipped.length) toast.warning(`Date saltate perché occupate o chiuse: ${r.skipped.map(shortDate).join(", ")}`, { duration: 8000 });
       void qc.invalidateQueries({ queryKey: ["availability"] });
       void qc.invalidateQueries({ queryKey: ["me"] });
       await qc.invalidateQueries({ queryKey: ["appointments"] });
@@ -175,10 +179,12 @@ export default function Book() {
               )}
               <Textarea placeholder="Note per il barbiere (facoltativo)" value={notes} maxLength={200}
                 onChange={(e) => setNotes(e.target.value)} data-testid="booking-notes-input" />
+              <RepeatPicker every={repeat.every} count={repeat.count} onChange={(every, count) => setRepeat({ every, count })} />
               <DialogFooter>
                 <Button variant="outline" onClick={() => setSlot(null)} data-testid="booking-cancel-button">Indietro</Button>
                 <Button size="lg" disabled={book.isPending || me.data.blocked} data-testid="booking-confirm-button"
-                  onClick={() => slot && book.mutate({ service_id: serviceId, barber_id: activeBarber, date: activeDate, start: slot, notes })}>
+                  onClick={() => slot && book.mutate({ service_id: serviceId, barber_id: activeBarber, date: activeDate, start: slot, notes,
+                    repeat_every_days: repeat.every, repeat_count: repeat.every ? repeat.count : 1 })}>
                   {book.isPending && <Loader2 className="animate-spin" />}
                   Conferma
                 </Button>

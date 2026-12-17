@@ -1,0 +1,8 @@
+crons:
+  - name: reminders
+    description: "Sends appointment reminders (day before and ~30 min before) by email and push"
+    cron: "*/15 * * * *"
+    endpoint: "{{BASE_URL}}/api/cron/reminders"
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    method: POST
+    enabled: true

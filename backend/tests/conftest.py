@@ -45,3 +45,64 @@ async def aclient():
 
 
 # --- app-specific fixtures below this line ---
+
+import json
+import time
+import urllib.parse
+import urllib.request
+import uuid
+
+
+def _secret(name: str) -> str:
+    if os.environ.get(name):
+        return os.environ[name]
+    for path in ("/app/backend/.env", "/app/.env"):
+        if os.path.exists(path):
+            for line in open(path):
+                if line.startswith(name + "="):
+                    return line.split("=", 1)[1].strip().strip('"')
+    raise RuntimeError(f"{name} is not set")
+
+
+def _bapi(path: str, body: dict, method: str = "POST") -> dict:
+    sk = _secret("CLERK_SECRET_KEY")
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(
+        "https://api.clerk.com/v1" + path, data=data, method=method,
+        headers={"Authorization": "Bearer " + sk, "Content-Type": "application/json", "User-Agent": "emergent-test"},
+    )
+    return json.load(urllib.request.urlopen(req, timeout=30))
+
+
+@pytest.fixture
+def clerk_client_user():
+    """Creates a tscheck- Clerk client test user + bearer token; deletes the Clerk user on teardown."""
+    suffix = uuid.uuid4().hex[:10]
+    email = f"tscheck-{suffix}+clerk_test@example.com"
+    user = _bapi("/users", {"email_address": [email], "password": "Test-pass-12345!", "skip_password_checks": True})
+    session = _bapi("/sessions", {"user_id": user["id"]})
+    token = _bapi(f"/sessions/{session['id']}/tokens", {"expires_in_seconds": 600})["jwt"]
+    yield {"user_id": user["id"], "email": email, "token": token}
+    try:
+        urllib.request.urlopen(
+            urllib.request.Request("https://api.clerk.com/v1/users/" + user["id"], method="DELETE",
+                headers={"Authorization": "Bearer " + _secret("CLERK_SECRET_KEY"), "User-Agent": "emergent-test"}),
+            timeout=30)
+    except Exception:
+        pass
+
+
+@pytest.fixture
+def cron_secret():
+    return _secret("WEBHOOK_CRON_SECRET")
+
+
+@pytest.fixture
+def mongo_db():
+    """Direct Mongo handle for test-setup/assert only (never used to bypass the API under test)."""
+    import pymongo
+    mongo_url = os.environ.get("MONGO_URL", "mongodb://localhost:27017")
+    db_name = os.environ.get("DB_NAME", "app")
+    cli = pymongo.MongoClient(mongo_url)
+    yield cli[db_name]
+    cli.close()

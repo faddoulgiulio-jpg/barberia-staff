@@ -15,6 +15,7 @@ export interface TimeRange { start: string; end: string }
 export interface DayHours { weekday: number; ranges: TimeRange[] }
 export interface Hours { days: DayHours[] }
 export interface Contacts { address: string; phone: string; instagram: string; whatsapp: string }
+export interface Theme { background: string; accent: string }
 export interface MediaItem { id: string; kind: "photo" | "logo"; url: string }
 export interface PublicInfo {
   shop_name: string;
@@ -23,6 +24,7 @@ export interface PublicInfo {
   services: Service[];
   hours: Hours;
   contacts: Contacts;
+  theme: Theme;
   photos: MediaItem[];
   logo_url: string | null;
   stamps_required: number;
@@ -43,7 +45,16 @@ export interface Me {
 }
 export interface ProfileIn { first_name: string; last_name: string; phone: string }
 export interface Availability { date: string; barber_id: string; service_id: string; closed: boolean; slots: string[] }
-export interface BookingIn { service_id: string; barber_id: string; date: string; start: string; notes: string }
+export type RepeatDays = 7 | 14 | 21 | 28;
+export interface BookingIn {
+  service_id: string;
+  barber_id: string;
+  date: string;
+  start: string;
+  notes: string;
+  repeat_every_days: RepeatDays | null;
+  repeat_count: number;
+}
 export interface StaffBookingIn extends BookingIn { client_user_id: string | null; client_name: string; client_phone: string }
 export type AppointmentStatus = "confermato" | "cancellato" | "assente";
 export interface Appointment {
@@ -65,8 +76,18 @@ export interface Appointment {
   status: AppointmentStatus;
   reward: boolean;
   color: string;
+  series_id: string | null;
+  repeat_every_days: number | null;
+  stamp_confirmed: boolean;
   created_at: string;
 }
+export interface StampConfirmIn { confirmed: boolean }
+export interface BookingResult { appointments: Appointment[]; skipped: string[] }
+export interface PushKey { public_key: string }
+export interface PushSubIn { endpoint: string; keys: { p256dh: string; auth: string } }
+export interface PushUnsubIn { endpoint: string }
+export interface StaffNotice { id: string; kind: "prenotazione" | "disdetta"; text: string; appointment_id: string; date: string; created_at: string }
+export interface StaffNotices { unread: number; items: StaffNotice[] }
 export interface StatusIn { status: "confermato" | "assente" }
 export interface UserRow { user_id: string; email: string; first_name: string; last_name: string; phone: string; role: string }
 export interface UsersList { roles: string[]; users: UserRow[] }
