@@ -5,13 +5,16 @@ import { beginSession, configureAuthSession } from "@/lib/session";
 
 const appearance = {
   variables: {
-    colorPrimary: "#b45309",
-    colorPrimaryForeground: "#ffffff",
-    colorBackground: "#ffffff",
-    colorForeground: "#1c1917",
-    colorBorder: "#e7e5e0",
-    fontFamily: "'Plus Jakarta Sans Variable', sans-serif",
-    borderRadius: "8px",
+    colorPrimary: "#e8b45a",
+    colorPrimaryForeground: "#1a1406",
+    colorBackground: "#212121",
+    colorForeground: "#f4f1ea",
+    colorMutedForeground: "#a8a39a",
+    colorInput: "#2a2a2a",
+    colorInputForeground: "#f4f1ea",
+    colorBorder: "rgba(255,255,255,0.12)",
+    fontFamily: "'Outfit Variable', sans-serif",
+    borderRadius: "12px",
   },
 };
 

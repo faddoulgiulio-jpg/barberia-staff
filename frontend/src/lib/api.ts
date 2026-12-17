@@ -28,13 +28,14 @@ export function setAuthTokenGetter(getter: TokenGetter | null): void {
 
 async function request<T>(method: string, path: string, body?: JsonBody): Promise<T> {
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const isForm = body instanceof FormData;
+  if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   const token = await getAuthToken?.();
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   });
 
   // FastAPI reports request-validation failures as 422 with a {detail: [...]} body.
@@ -55,3 +56,5 @@ export const apiPut = <T>(path: string, body?: JsonBody) => request<T>("PUT", pa
 export const apiPatch = <T>(path: string, body?: JsonBody) =>
   request<T>("PATCH", path, body ?? null);
 export const apiDelete = <T>(path: string) => request<T>("DELETE", path);
+// multipart upload (browser sets the boundary)
+export const apiUpload = <T>(path: string, form: FormData) => request<T>("POST", path, form);

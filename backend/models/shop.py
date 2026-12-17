@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
 DATE = r"^\d{4}-\d{2}-\d{2}$"
+COLOR = r"^#[0-9a-fA-F]{6}$"
 
 
 class Barber(BaseModel):
@@ -25,12 +26,16 @@ class Service(BaseModel):
     duration_min: int
     price: float
     order: int
+    loyalty_eligible: bool = False
+    color: str = "#1d7fc4"
 
 
 class ServiceIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
-    duration_min: int = Field(ge=5, le=240)
+    duration_min: int = Field(ge=15, le=240, multiple_of=15)
     price: float = Field(ge=0, le=1000)
+    loyalty_eligible: bool = False
+    color: str = Field(default="#1d7fc4", pattern=COLOR)
 
 
 class TimeRange(BaseModel):
@@ -47,12 +52,30 @@ class Hours(BaseModel):
     days: list[DayHours]
 
 
+class Contacts(BaseModel):
+    address: str = Field(default="", max_length=160)
+    phone: str = Field(default="", max_length=30)
+    instagram: str = Field(default="", max_length=80)
+    whatsapp: str = Field(default="", max_length=30)
+
+
+class MediaItem(BaseModel):
+    id: str
+    kind: Literal["photo", "logo"]
+    url: str
+
+
 class PublicInfo(BaseModel):
     shop_name: str
     today: str
     barbers: list[Barber]
     services: list[Service]
     hours: Hours
+    contacts: Contacts
+    photos: list[MediaItem]
+    logo_url: Optional[str] = None
+    stamps_required: int
+    reward_price: float
 
 
 class Me(BaseModel):
@@ -63,6 +86,10 @@ class Me(BaseModel):
     last_name: str
     phone: str
     profile_complete: bool
+    blocked: bool
+    stamps: int
+    reward_ready: bool
+    unread: int
 
 
 class ProfileIn(BaseModel):
@@ -88,8 +115,12 @@ class BookingIn(BaseModel):
 
 
 class StaffBookingIn(BookingIn):
-    client_name: str = Field(min_length=1, max_length=80)
+    client_user_id: Optional[str] = None
+    client_name: str = Field(default="", max_length=80)
     client_phone: str = Field(default="", max_length=20)
+
+
+AppointmentStatus = Literal["confermato", "cancellato", "assente"]
 
 
 class Appointment(BaseModel):
@@ -108,8 +139,14 @@ class Appointment(BaseModel):
     client_phone: str
     client_email: str = ""
     notes: str = ""
-    status: Literal["confermato", "cancellato"]
+    status: AppointmentStatus
+    reward: bool = False
+    color: str = "#1d7fc4"
     created_at: datetime
+
+
+class StatusIn(BaseModel):
+    status: Literal["confermato", "assente"]
 
 
 class UserRow(BaseModel):
@@ -128,3 +165,37 @@ class UsersList(BaseModel):
 
 class RoleIn(BaseModel):
     role: str
+
+
+class ClientRow(BaseModel):
+    user_id: str
+    email: str
+    first_name: str
+    last_name: str
+    phone: str
+    blocked: bool
+    stamps: int
+    visits: int
+
+
+class StampAdjustIn(BaseModel):
+    delta: int = Field(ge=-10, le=10)
+
+
+class BlockIn(BaseModel):
+    blocked: bool
+
+
+class MessageIn(BaseModel):
+    to_user_id: Optional[str] = None  # None = tutti i clienti
+    title: str = Field(min_length=1, max_length=80)
+    body: str = Field(min_length=1, max_length=1000)
+
+
+class Message(BaseModel):
+    id: str
+    to_user_id: Optional[str] = None
+    to_name: str
+    title: str
+    body: str
+    created_at: datetime

@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Pencil, Plus, Save, Trash2, X } from "lucide-react";
+import { ImagePlus, Loader2, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import StaffLayout from "@/components/StaffLayout";
 import { Button } from "@/components/ui/button";
@@ -10,25 +10,36 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/api";
-import { errMsg, euro, useShop, WEEKDAYS } from "@/lib/shop";
-import type { Barber, BarberUpdate, Hours, Service, ServiceIn, UserRow, UsersList } from "@/lib/types";
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut, apiUpload } from "@/lib/api";
+import { compressImage } from "@/lib/image";
+import { durLabel, errMsg, euro, SERVICE_COLORS, useShop, WEEKDAYS } from "@/lib/shop";
+import { cn } from "@/lib/utils";
+import type { Barber, BarberUpdate, Contacts, Hours, MediaItem, Service, ServiceIn, UserRow, UsersList } from "@/lib/types";
 
 const ROLE_LABEL: Record<string, string> = { staff: "Staff", cliente: "Cliente" };
+const DURATIONS = Array.from({ length: 12 }, (_, i) => (i + 1) * 15);
+const EMPTY: ServiceIn = { name: "", duration_min: 45, price: 18, loyalty_eligible: false, color: SERVICE_COLORS[0] };
 
-function ServiceRow({ s }: { s: Service | null; }) {
+function ColorPick({ value, onChange, tid }: { value: string; onChange: (c: string) => void; tid: string }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {SERVICE_COLORS.map((c) => (
+        <button key={c} type="button" aria-label={c} onClick={() => onChange(c)} data-testid={`${tid}-color-${c.slice(1)}`}
+          className={cn("size-6 rounded-full transition-transform", value === c ? "scale-110 ring-2 ring-white" : "opacity-70 hover:opacity-100")}
+          style={{ background: c }} />
+      ))}
+    </div>
+  );
+}
+
+function ServiceRow({ s }: { s: Service | null }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState(s === null);
-  const [form, setForm] = useState<ServiceIn>({ name: s?.name ?? "", duration_min: s?.duration_min ?? 30, price: s?.price ?? 20 });
+  const [form, setForm] = useState<ServiceIn>(s ? { name: s.name, duration_min: s.duration_min, price: s.price, loyalty_eligible: s.loyalty_eligible, color: s.color } : EMPTY);
   const done = () => void qc.invalidateQueries({ queryKey: ["shop"] });
   const save = useMutation({
     mutationFn: (body: ServiceIn) => (s ? apiPut<Service>(`/staff/services/${s.id}`, body) : apiPost<Service>("/staff/services", body)),
-    onSuccess: () => {
-      toast.success("Servizio salvato");
-      done();
-      if (s) setEditing(false);
-      else setForm({ name: "", duration_min: 30, price: 20 });
-    },
+    onSuccess: () => { toast.success("Servizio salvato"); done(); if (s) setEditing(false); else setForm(EMPTY); },
     onError: (e) => toast.error(errMsg(e, "Controlla i dati")),
   });
   const del = useMutation({
@@ -40,10 +51,11 @@ function ServiceRow({ s }: { s: Service | null; }) {
   if (!editing && s)
     return (
       <TableRow data-testid={`service-row-${tid}`}>
-        <TableCell className="font-medium whitespace-normal">{s.name}</TableCell>
-        <TableCell className="text-right tnum">{s.duration_min} min</TableCell>
+        <TableCell className="whitespace-normal"><span className="flex items-center gap-2 font-medium"><span className="size-3 rounded-full" style={{ background: s.color }} />{s.name}</span>
+          {s.loyalty_eligible && <span className="text-xs text-primary">Premio tessera</span>}</TableCell>
+        <TableCell className="text-right tnum">{durLabel(s.duration_min)}</TableCell>
         <TableCell className="text-right tnum">{euro(s.price)}</TableCell>
-        <TableCell className="text-right">
+        <TableCell className="text-right whitespace-nowrap">
           <Button variant="ghost" size="icon-sm" aria-label="Modifica" onClick={() => setEditing(true)} data-testid={`service-edit-button-${tid}`}><Pencil /></Button>
           <Button variant="ghost" size="icon-sm" aria-label="Elimina" className="text-destructive" disabled={del.isPending} data-testid={`service-delete-button-${tid}`}
             onClick={() => { if (window.confirm(`Eliminare "${s.name}"?`)) del.mutate(); }}><Trash2 /></Button>
@@ -52,10 +64,19 @@ function ServiceRow({ s }: { s: Service | null; }) {
     );
   return (
     <TableRow data-testid={`service-row-${tid}`}>
-      <TableCell><Input value={form.name} placeholder="Nome servizio" className="h-10 min-w-36" data-testid={`service-name-input-${tid}`} onChange={(e) => setForm({ ...form, name: e.target.value })} /></TableCell>
-      <TableCell><Input type="number" min={5} max={240} step={5} value={form.duration_min} className="ml-auto h-10 w-20 text-right tnum" data-testid={`service-duration-input-${tid}`} onChange={(e) => setForm({ ...form, duration_min: Number(e.target.value) })} /></TableCell>
-      <TableCell><Input type="number" min={0} step={0.5} value={form.price} className="ml-auto h-10 w-20 text-right tnum" data-testid={`service-price-input-${tid}`} onChange={(e) => setForm({ ...form, price: Number(e.target.value) })} /></TableCell>
-      <TableCell className="text-right whitespace-nowrap">
+      <TableCell className="space-y-2 whitespace-normal">
+        <Input value={form.name} placeholder="Nome servizio" className="h-10 min-w-40" data-testid={`service-name-input-${tid}`} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        <ColorPick value={form.color} onChange={(color) => setForm({ ...form, color })} tid={`service-${tid}`} />
+        <label className="flex items-center gap-2 text-xs"><Checkbox checked={form.loyalty_eligible} onCheckedChange={(c: boolean) => setForm({ ...form, loyalty_eligible: c })} data-testid={`service-loyalty-checkbox-${tid}`} /> Vale come premio tessera</label>
+      </TableCell>
+      <TableCell className="text-right align-top">
+        <Select value={String(form.duration_min)} onValueChange={(v: string) => setForm({ ...form, duration_min: Number(v) })}>
+          <SelectTrigger className="ml-auto h-10 w-24" data-testid={`service-duration-select-${tid}`}><SelectValue>{(v) => durLabel(Number(v))}</SelectValue></SelectTrigger>
+          <SelectContent>{DURATIONS.map((d) => <SelectItem key={d} value={String(d)}>{durLabel(d)}</SelectItem>)}</SelectContent>
+        </Select>
+      </TableCell>
+      <TableCell className="align-top"><Input type="number" min={0} step={0.5} value={form.price} className="ml-auto h-10 w-20 text-right tnum" data-testid={`service-price-input-${tid}`} onChange={(e) => setForm({ ...form, price: Number(e.target.value) })} /></TableCell>
+      <TableCell className="text-right align-top whitespace-nowrap">
         <Button size="sm" disabled={!form.name.trim() || save.isPending} onClick={() => save.mutate(form)} data-testid={`service-save-button-${tid}`}>
           {save.isPending ? <Loader2 className="animate-spin" /> : s ? <Save /> : <Plus />} {s ? "Salva" : "Aggiungi"}
         </Button>
@@ -70,25 +91,19 @@ function BarberCard({ b, index }: { b: Barber; index: number }) {
   const [form, setForm] = useState<BarberUpdate>({ name: b.name, title: b.title });
   const save = useMutation({
     mutationFn: (body: BarberUpdate) => apiPut<Barber>(`/staff/barbers/${b.id}`, body),
-    onSuccess: () => { toast.success("Barbiere aggiornato"); void qc.invalidateQueries({ queryKey: ["shop"] }); },
+    onSuccess: () => { toast.success("Barbiere aggiornato"); void qc.invalidateQueries({ queryKey: ["shop"] }); void qc.invalidateQueries({ queryKey: ["agenda"] }); },
     onError: (e) => toast.error(errMsg(e)),
   });
   return (
-    <div className="rounded-xl border bg-card p-4" data-testid={`barber-card-${b.id}`}>
-      <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Poltrona {index + 1}</p>
-      <div className="space-y-3">
-        <div className="space-y-1.5">
-          <Label>Nome mostrato ai clienti</Label>
-          <Input className="h-11" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid={`barber-name-input-${b.id}`} />
-        </div>
-        <div className="space-y-1.5">
-          <Label>Ruolo</Label>
-          <Input className="h-11" value={form.title} placeholder="Es. Titolare" onChange={(e) => setForm({ ...form, title: e.target.value })} data-testid={`barber-title-input-${b.id}`} />
-        </div>
-        <Button disabled={!form.name.trim() || save.isPending} onClick={() => save.mutate(form)} data-testid={`barber-save-button-${b.id}`}>
-          {save.isPending && <Loader2 className="animate-spin" />} Salva
-        </Button>
-      </div>
+    <div className="space-y-3 rounded-2xl bg-card p-4" data-testid={`barber-card-${b.id}`}>
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Colonna {index + 1}</p>
+      <div className="space-y-1.5"><Label>Nome</Label>
+        <Input className="h-11" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid={`barber-name-input-${b.id}`} /></div>
+      <div className="space-y-1.5"><Label>Ruolo</Label>
+        <Input className="h-11" value={form.title} placeholder="Es. Titolare" onChange={(e) => setForm({ ...form, title: e.target.value })} data-testid={`barber-title-input-${b.id}`} /></div>
+      <Button disabled={!form.name.trim() || save.isPending} onClick={() => save.mutate(form)} data-testid={`barber-save-button-${b.id}`}>
+        {save.isPending && <Loader2 className="animate-spin" />} Salva
+      </Button>
     </div>
   );
 }
@@ -101,30 +116,30 @@ function HoursEditor({ hours }: { hours: Hours }) {
     onSuccess: () => { toast.success("Orari salvati"); void qc.invalidateQueries({ queryKey: ["shop"] }); },
     onError: (e) => toast.error(errMsg(e, "Controlla gli orari")),
   });
-  const setRange = (wd: number, ri: number, key: "start" | "end", val: string) =>
-    setDays(days.map((d) => (d.weekday === wd ? { ...d, ranges: d.ranges.map((r, j) => (j === ri ? { ...r, [key]: val } : r)) } : d)));
+  const upd = (wd: number, fn: (r: Hours["days"][number]["ranges"]) => Hours["days"][number]["ranges"]) =>
+    setDays(days.map((d) => (d.weekday === wd ? { ...d, ranges: fn(d.ranges) } : d)));
   return (
     <div className="space-y-2" data-testid="hours-editor">
       {days.map((d) => (
-        <div key={d.weekday} className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3" data-testid={`hours-day-${d.weekday}`}>
+        <div key={d.weekday} className="flex flex-wrap items-center gap-3 rounded-2xl bg-card px-4 py-3" data-testid={`hours-day-${d.weekday}`}>
           <label className="flex w-36 items-center gap-2 text-sm font-medium">
             <Checkbox checked={d.ranges.length > 0} data-testid={`hours-open-checkbox-${d.weekday}`}
-              onCheckedChange={(c: boolean) => setDays(days.map((x) => (x.weekday === d.weekday ? { ...x, ranges: c ? [{ start: "09:00", end: "13:00" }] : [] } : x)))} />
+              onCheckedChange={(c: boolean) => upd(d.weekday, () => (c ? [{ start: "09:00", end: "13:00" }] : []))} />
             {WEEKDAYS[d.weekday]}
           </label>
           {d.ranges.length === 0 && <span className="text-sm text-muted-foreground">Chiuso</span>}
           {d.ranges.map((r, ri) => (
             <div key={ri} className="flex items-center gap-1.5">
-              <Input type="time" step={900} className="h-10 w-28 tnum" value={r.start} data-testid={`hours-start-${d.weekday}-${ri}`} onChange={(e) => setRange(d.weekday, ri, "start", e.target.value)} />
+              <Input type="time" step={900} className="h-10 w-28 tnum" value={r.start} data-testid={`hours-start-${d.weekday}-${ri}`}
+                onChange={(e) => upd(d.weekday, (rs) => rs.map((x, j) => (j === ri ? { ...x, start: e.target.value } : x)))} />
               <span className="text-muted-foreground">–</span>
-              <Input type="time" step={900} className="h-10 w-28 tnum" value={r.end} data-testid={`hours-end-${d.weekday}-${ri}`} onChange={(e) => setRange(d.weekday, ri, "end", e.target.value)} />
-              <Button variant="ghost" size="icon-sm" aria-label="Rimuovi fascia"
-                onClick={() => setDays(days.map((x) => (x.weekday === d.weekday ? { ...x, ranges: x.ranges.filter((_, j) => j !== ri) } : x)))}><X /></Button>
+              <Input type="time" step={900} className="h-10 w-28 tnum" value={r.end} data-testid={`hours-end-${d.weekday}-${ri}`}
+                onChange={(e) => upd(d.weekday, (rs) => rs.map((x, j) => (j === ri ? { ...x, end: e.target.value } : x)))} />
+              <Button variant="ghost" size="icon-sm" aria-label="Rimuovi fascia" onClick={() => upd(d.weekday, (rs) => rs.filter((_, j) => j !== ri))}><X /></Button>
             </div>
           ))}
           {d.ranges.length > 0 && d.ranges.length < 3 && (
-            <Button variant="outline" size="sm" data-testid={`hours-add-range-${d.weekday}`}
-              onClick={() => setDays(days.map((x) => (x.weekday === d.weekday ? { ...x, ranges: [...x.ranges, { start: "15:00", end: "19:30" }] } : x)))}>
+            <Button variant="outline" size="sm" data-testid={`hours-add-range-${d.weekday}`} onClick={() => upd(d.weekday, (rs) => [...rs, { start: "15:00", end: "19:30" }])}>
               <Plus /> Fascia
             </Button>
           )}
@@ -137,28 +152,120 @@ function HoursEditor({ hours }: { hours: Hours }) {
   );
 }
 
-function UsersTab() {
+function MediaTab() {
+  const qc = useQueryClient();
+  const shop = useShop();
+  const logoInput = useRef<HTMLInputElement>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState<"logo" | "photo" | null>(null);
+  const refresh = () => void qc.invalidateQueries({ queryKey: ["shop"] });
+  const upload = async (kind: "logo" | "photo", files: FileList | null) => {
+    if (!files?.length) return;
+    setBusy(kind);
+    try {
+      for (const f of Array.from(files)) {
+        if (!f.type.startsWith("image/")) { toast.error(`${f.name}: non è un'immagine`); continue; }
+        const blob = await compressImage(f, kind === "logo" ? 800 : 1800, kind === "logo" ? "image/png" : "image/jpeg");
+        const form = new FormData();
+        form.append("file", blob, kind === "logo" ? "logo.png" : "foto.jpg");
+        await apiUpload<MediaItem>(`/staff/media?kind=${kind}`, form);
+      }
+      toast.success(kind === "logo" ? "Logo aggiornato" : "Foto caricate");
+      refresh();
+    } catch (e) {
+      toast.error(errMsg(e, "Caricamento non riuscito"));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const del = useMutation({
+    mutationFn: (id: string) => apiDelete<void>(`/staff/media/${id}`),
+    onSuccess: () => { toast.success("Immagine rimossa"); refresh(); },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  return (
+    <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
+      <section className="rounded-2xl bg-card p-5" data-testid="logo-section">
+        <h3 className="font-semibold">Logo</h3>
+        <p className="mb-4 text-sm text-muted-foreground">Appare grande nel banner della home.</p>
+        <div className="grid aspect-square place-items-center rounded-xl bg-white/5">
+          {shop.data?.logo_url ? <img src={shop.data.logo_url} alt="Logo" className="size-3/4 object-contain" data-testid="logo-preview" />
+            : <span className="text-sm text-muted-foreground">Nessun logo</span>}
+        </div>
+        <input ref={logoInput} type="file" accept="image/*" hidden onChange={(e) => { void upload("logo", e.target.files); e.target.value = ""; }} data-testid="logo-file-input" />
+        <Button className="mt-4 w-full" disabled={busy !== null} onClick={() => logoInput.current?.click()} data-testid="logo-upload-button">
+          {busy === "logo" ? <Loader2 className="animate-spin" /> : <ImagePlus />} {shop.data?.logo_url ? "Cambia logo" : "Carica logo"}
+        </Button>
+      </section>
+      <section className="rounded-2xl bg-card p-5" data-testid="photos-section">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div><h3 className="font-semibold">Foto del banner</h3>
+            <p className="text-sm text-muted-foreground">Negozio, staff, lavori: scorrono da sole nella home.</p></div>
+          <input ref={photoInput} type="file" accept="image/*" multiple hidden onChange={(e) => { void upload("photo", e.target.files); e.target.value = ""; }} data-testid="photo-file-input" />
+          <Button disabled={busy !== null} onClick={() => photoInput.current?.click()} data-testid="photo-upload-button">
+            {busy === "photo" ? <Loader2 className="animate-spin" /> : <ImagePlus />} Aggiungi foto
+          </Button>
+        </div>
+        {shop.data?.photos.length === 0 && <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground" data-testid="photos-empty">Nessuna foto caricata.</p>}
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {shop.data?.photos.map((p) => (
+            <li key={p.id} className="group relative aspect-[4/3] overflow-hidden rounded-xl" data-testid={`photo-item-${p.id}`}>
+              <img src={p.url} alt="" className="size-full object-cover" />
+              <Button variant="destructive" size="icon-sm" aria-label="Rimuovi foto" className="absolute top-2 right-2" data-testid={`photo-delete-${p.id}`}
+                onClick={() => { if (window.confirm("Rimuovere questa foto?")) del.mutate(p.id); }}><Trash2 /></Button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+function ContactsTab({ initial }: { initial: Contacts }) {
+  const qc = useQueryClient();
+  const [form, setForm] = useState(initial);
+  const save = useMutation({
+    mutationFn: (b: Contacts) => apiPut<Contacts>("/staff/contacts", b),
+    onSuccess: () => { toast.success("Contatti salvati"); void qc.invalidateQueries({ queryKey: ["shop"] }); },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  const fields: [keyof Contacts, string, string][] = [
+    ["address", "Indirizzo", "Via Roma 1, Città"], ["phone", "Telefono", "+39 …"],
+    ["whatsapp", "WhatsApp", "333 1234567"], ["instagram", "Instagram", "@lofficinadelbarbiere"],
+  ];
+  return (
+    <div className="max-w-lg space-y-3 rounded-2xl bg-card p-5" data-testid="contacts-form">
+      {fields.map(([k, label, ph]) => (
+        <div key={k} className="space-y-1.5"><Label>{label}</Label>
+          <Input className="h-11" value={form[k]} placeholder={ph} onChange={(e) => setForm({ ...form, [k]: e.target.value })} data-testid={`contacts-${k}-input`} /></div>
+      ))}
+      <Button disabled={save.isPending} onClick={() => save.mutate(form)} data-testid="contacts-save-button">
+        {save.isPending && <Loader2 className="animate-spin" />} Salva contatti
+      </Button>
+    </div>
+  );
+}
+
+function StaffUsersTab() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["staff-users"], queryFn: () => apiGet<UsersList>("/staff/users") });
   const setRole = useMutation({
     mutationFn: ({ id, role }: { id: string; role: string }) => apiPatch<UserRow>(`/staff/users/${id}/role`, { role }),
-    onSuccess: () => { toast.success("Ruolo aggiornato"); void qc.invalidateQueries({ queryKey: ["staff-users"] }); },
+    onSuccess: () => { toast.success("Ruolo aggiornato"); void qc.invalidateQueries({ queryKey: ["staff-users"] }); void qc.invalidateQueries({ queryKey: ["staff-clients"] }); },
     onError: (e) => toast.error(errMsg(e)),
   });
   return (
-    <div className="rounded-xl border bg-card">
-      <p className="border-b p-4 text-sm text-muted-foreground">Per dare accesso all'agenda al collaboratore: fallo registrare dall'app, poi imposta qui il suo ruolo su "Staff".</p>
+    <div className="rounded-2xl bg-card">
+      <p className="border-b p-4 text-sm text-muted-foreground">Per dare accesso all'agenda al collaboratore: si registra dall'app, poi qui imposti il suo ruolo su "Staff".</p>
       {q.isPending && <div className="h-32 animate-pulse bg-muted/50" />}
-      {q.isError && <p className="p-4 text-sm text-muted-foreground">Utenti non disponibili.</p>}
       {q.data && (
         <Table>
-          <TableHeader><TableRow><TableHead>Nome</TableHead><TableHead>Email</TableHead><TableHead>Telefono</TableHead><TableHead className="w-36">Ruolo</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Nome</TableHead><TableHead>Email</TableHead><TableHead className="w-36">Ruolo</TableHead></TableRow></TableHeader>
           <TableBody>
             {q.data.users.map((u) => (
               <TableRow key={u.user_id} data-testid={`user-row-${u.user_id}`}>
                 <TableCell className="font-medium whitespace-normal">{`${u.first_name} ${u.last_name}`.trim() || "—"}</TableCell>
                 <TableCell>{u.email}</TableCell>
-                <TableCell className="tnum whitespace-nowrap">{u.phone || "—"}</TableCell>
                 <TableCell>
                   <Select value={u.role} onValueChange={(v: string) => setRole.mutate({ id: u.user_id, role: v })}>
                     <SelectTrigger className="h-9 w-32" data-testid={`user-role-select-${u.user_id}`}><SelectValue>{(v) => ROLE_LABEL[v as string] ?? v}</SelectValue></SelectTrigger>
@@ -177,17 +284,18 @@ function UsersTab() {
 export default function StaffSettings() {
   const shop = useShop();
   return (
-    <StaffLayout>
-      <h1 className="mb-4 text-xl font-semibold sm:text-2xl">Impostazioni</h1>
+    <StaffLayout title="Impostazioni">
       <Tabs defaultValue="servizi">
-        <TabsList className="mb-4" data-testid="settings-tabs">
+        <TabsList className="no-scrollbar mb-4 max-w-full overflow-x-auto" data-testid="settings-tabs">
           <TabsTrigger value="servizi" data-testid="settings-tab-services">Servizi</TabsTrigger>
+          <TabsTrigger value="foto" data-testid="settings-tab-media">Foto e logo</TabsTrigger>
           <TabsTrigger value="barbieri" data-testid="settings-tab-barbers">Barbieri</TabsTrigger>
           <TabsTrigger value="orari" data-testid="settings-tab-hours">Orari</TabsTrigger>
-          <TabsTrigger value="utenti" data-testid="settings-tab-users">Utenti</TabsTrigger>
+          <TabsTrigger value="contatti" data-testid="settings-tab-contacts">Contatti</TabsTrigger>
+          <TabsTrigger value="staff" data-testid="settings-tab-staff">Staff</TabsTrigger>
         </TabsList>
         <TabsContent value="servizi">
-          <div className="rounded-xl border bg-card">
+          <div className="rounded-2xl bg-card">
             {shop.isPending && <div className="h-40 animate-pulse bg-muted/50" />}
             {shop.data && (
               <Table>
@@ -200,11 +308,13 @@ export default function StaffSettings() {
             )}
           </div>
         </TabsContent>
+        <TabsContent value="foto"><MediaTab /></TabsContent>
         <TabsContent value="barbieri">
           <div className="grid gap-4 sm:grid-cols-2">{shop.data?.barbers.map((b, i) => <BarberCard key={b.id} b={b} index={i} />)}</div>
         </TabsContent>
         <TabsContent value="orari">{shop.data && <HoursEditor hours={shop.data.hours} />}</TabsContent>
-        <TabsContent value="utenti"><UsersTab /></TabsContent>
+        <TabsContent value="contatti">{shop.data && <ContactsTab initial={shop.data.contacts} />}</TabsContent>
+        <TabsContent value="staff"><StaffUsersTab /></TabsContent>
       </Tabs>
     </StaffLayout>
   );

@@ -31,6 +31,15 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("date", ASCENDING), ("status", ASCENDING), ("start", ASCENDING)], name="date_start"),
         IndexModel([("client_user_id", ASCENDING), ("date", DESCENDING)], name="client_date"),
     ],
+    "messages": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("to_user_id", ASCENDING), ("created_at", DESCENDING)], name="to_created"),
+    ],
+    "media": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("is_deleted", ASCENDING), ("created_at", ASCENDING)], name="live_created"),
+    ],
+    "blocked_emails": [IndexModel([("email", ASCENDING)], name="email", unique=True)],
 }
 
 

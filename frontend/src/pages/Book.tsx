@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Clock, Loader2, Moon, Sun } from "lucide-react";
+import { ArrowLeft, Check, Gift, Loader2, Moon, Sun } from "lucide-react";
 import { toast } from "sonner";
 import ClientLayout from "@/components/ClientLayout";
-import DayNav from "@/components/DayNav";
-import { Button } from "@/components/ui/button";
+import DayStrip from "@/components/DayStrip";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { apiGet, apiPost } from "@/lib/api";
-import { errMsg, euro, longDate, useShop } from "@/lib/shop";
+import { durLabel, errMsg, euro, longDate, useMe, useShop } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import type { Appointment, Availability, BookingIn } from "@/lib/types";
 
@@ -18,9 +18,10 @@ export default function Book() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const shop = useShop();
+  const me = useMe();
   const service = shop.data?.services.find((s) => s.id === serviceId);
-  const [barberId, setBarberId] = useState<string>("");
-  const [date, setDate] = useState<string>("");
+  const [barberId, setBarberId] = useState("");
+  const [date, setDate] = useState("");
   const [slot, setSlot] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
 
@@ -28,11 +29,13 @@ export default function Book() {
   const activeBarber = barberId || shop.data?.barbers[0]?.id || "";
   const activeDate = date || today;
   const barber = shop.data?.barbers.find((b) => b.id === activeBarber);
+  const closedWeekdays = shop.data?.hours.days.filter((d) => d.ranges.length === 0).map((d) => d.weekday) ?? [];
+  const reward = !!(me.data?.reward_ready && service?.loyalty_eligible);
+  const price = reward ? (shop.data?.reward_price ?? 10) : (service?.price ?? 0);
 
   const avail = useQuery({
     queryKey: ["availability", serviceId, activeBarber, activeDate],
-    queryFn: () =>
-      apiGet<Availability>(`/availability?service_id=${serviceId}&barber_id=${activeBarber}&date=${activeDate}`),
+    queryFn: () => apiGet<Availability>(`/availability?service_id=${serviceId}&barber_id=${activeBarber}&date=${activeDate}`),
     enabled: !!serviceId && !!activeBarber && !!activeDate,
   });
 
@@ -41,6 +44,7 @@ export default function Book() {
     onSuccess: async (a) => {
       toast.success(`Prenotato! ${longDate(a.date)} alle ${a.start}`);
       void qc.invalidateQueries({ queryKey: ["availability"] });
+      void qc.invalidateQueries({ queryKey: ["me"] });
       await qc.invalidateQueries({ queryKey: ["appointments"] });
       navigate("/appuntamenti");
     },
@@ -52,120 +56,135 @@ export default function Book() {
   });
 
   const slots = avail.data?.slots ?? [];
-  const morning = slots.filter((s) => s < "13:30");
-  const afternoon = slots.filter((s) => s >= "13:30");
+  const groups = [
+    { label: "Mattina", icon: Sun, items: slots.filter((s) => s < "13:30") },
+    { label: "Pomeriggio", icon: Moon, items: slots.filter((s) => s >= "13:30") },
+  ];
+  const back = encodeURIComponent(`/prenota/${serviceId}`);
 
   return (
-    <ClientLayout>
-      <div className="py-5">
-        <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground" data-testid="book-back-link">
-          <ArrowLeft className="size-4" /> Servizi
+    <ClientLayout bare>
+      <div className="px-5 pt-[max(env(safe-area-inset-top),1.25rem)]">
+        <Link to="/" className="inline-flex size-11 items-center justify-center rounded-full bg-card transition-colors hover:bg-surface-container" data-testid="book-back-link" aria-label="Indietro">
+          <ArrowLeft className="size-5" />
         </Link>
         {shop.isPending && <div className="mt-4 h-16 animate-pulse rounded-xl bg-muted" />}
         {shop.data && !service && <p className="mt-6 text-sm text-muted-foreground" data-testid="book-service-missing">Servizio non trovato.</p>}
         {service && (
-          <div className="mt-3 flex items-end justify-between gap-4 animate-rise" data-testid="book-service-summary">
+          <div className="mt-4 flex items-end justify-between gap-4 animate-rise" data-testid="book-service-summary">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">Prenota</p>
               <h1 className="text-2xl font-semibold" data-testid="book-service-name">{service.name}</h1>
-              <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground tnum"><Clock className="size-3.5" />{service.duration_min} min</p>
+              <p className="text-sm text-muted-foreground">{durLabel(service.duration_min)}</p>
             </div>
-            <span className="text-2xl font-semibold tnum">{euro(service.price)}</span>
+            <div className="text-right">
+              {reward && <p className="text-sm text-muted-foreground line-through tnum">{euro(service.price)}</p>}
+              <p className="text-2xl font-semibold text-primary tnum" data-testid="book-price">{euro(price)}</p>
+            </div>
           </div>
+        )}
+        {reward && (
+          <p className="mt-3 flex items-center gap-2 rounded-xl bg-primary-container px-3 py-2 text-sm text-on-primary-container" data-testid="book-reward-note">
+            <Gift className="size-4" /> Premio tessera fedeltà applicato
+          </p>
         )}
       </div>
 
       {service && shop.data && (
-        <>
-          <section className="mb-5" data-testid="barber-selector">
-            <p className="mb-2 text-xs font-medium text-muted-foreground">Scegli il barbiere</p>
-            <div className="grid grid-cols-2 gap-3">
-              {shop.data.barbers.map((b, i) => {
-                const active = b.id === activeBarber;
-                return (
-                  <button key={b.id} type="button" data-testid={`barber-option-${b.id}`} aria-pressed={active}
-                    onClick={() => { setBarberId(b.id); setSlot(null); }}
-                    className={cn("relative flex flex-col items-center gap-2 rounded-xl border-2 bg-card px-3 py-4 transition-[border-color,background-color] duration-150",
-                      active ? "border-primary bg-primary-container/50" : "border-border hover:border-primary/40")}>
-                    {active && <span className="absolute top-2 right-2 grid size-5 place-items-center rounded-full bg-primary text-primary-foreground"><Check className="size-3" /></span>}
-                    <span className={cn("grid size-14 place-items-center rounded-full text-xl font-bold",
-                      active ? "bg-primary text-primary-foreground" : "bg-surface-container text-foreground")}>
-                      {b.name.slice(0, 1).toUpperCase()}
-                    </span>
-                    <span className="text-center">
-                      <span className="block font-semibold leading-tight">{b.name}</span>
-                      <span className="block text-xs text-muted-foreground">Poltrona {i + 1}{b.title && b.title !== b.name ? ` · ${b.title}` : ""}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+        <div className="px-5">
+          <section className="my-5 grid grid-cols-2 gap-3" data-testid="barber-selector">
+            {shop.data.barbers.map((b) => {
+              const active = b.id === activeBarber;
+              return (
+                <button key={b.id} type="button" data-testid={`barber-option-${b.id}`} aria-pressed={active}
+                  onClick={() => { setBarberId(b.id); setSlot(null); }}
+                  className={cn("relative flex items-center gap-3 rounded-2xl border-2 p-3 text-left transition-[border-color,background-color] duration-150",
+                    active ? "border-primary bg-primary-container" : "border-transparent bg-card hover:border-primary/40")}>
+                  <span className={cn("grid size-12 shrink-0 place-items-center rounded-full text-lg font-semibold",
+                    active ? "bg-primary text-primary-foreground" : "bg-surface-container")}>
+                    {b.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold">{b.name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{b.title}</span>
+                  </span>
+                  {active && <Check className="absolute top-2 right-2 size-4 text-primary" />}
+                </button>
+              );
+            })}
           </section>
 
-          <section className="mb-4">
-            <DayNav date={activeDate} today={today} minDate={today} onChange={(d) => { setDate(d); setSlot(null); }} />
-          </section>
+          <DayStrip date={activeDate} today={today} minDate={today} closedWeekdays={closedWeekdays}
+            onChange={(d) => { setDate(d); setSlot(null); }} />
 
-          <section data-testid="slots-section" className="min-h-40">
-            {avail.isPending && (
-              <div className="grid grid-cols-4 gap-2">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-11 animate-pulse rounded-lg bg-muted" />)}</div>
-            )}
+          <section data-testid="slots-section" className="mt-5 min-h-40">
+            {avail.isPending && <div className="grid grid-cols-4 gap-2">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-12 animate-pulse rounded-xl bg-muted" />)}</div>}
             {avail.isError && <p className="rounded-xl border p-4 text-sm text-muted-foreground">Orari non disponibili al momento.</p>}
-            {avail.data && avail.data.closed && (
-              <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground" data-testid="slots-closed">
-                Siamo chiusi in questo giorno. Prova il giorno successivo.
-              </p>
+            {avail.data?.closed && (
+              <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground" data-testid="slots-closed">Siamo chiusi in questo giorno.</p>
             )}
             {avail.data && !avail.data.closed && slots.length === 0 && (
-              <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground" data-testid="slots-empty">
+              <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground" data-testid="slots-empty">
                 Nessun orario libero con {barber?.name}. Prova un altro giorno o l'altro barbiere.
               </p>
             )}
-            {[{ label: "Mattina", icon: Sun, items: morning }, { label: "Pomeriggio", icon: Moon, items: afternoon }].map((g) =>
-              g.items.length ? (
-                <div key={g.label} className="mb-5">
-                  <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><g.icon className="size-3.5" />{g.label}</p>
-                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-                    {g.items.map((s) => (
-                      <button key={s} type="button" data-testid={`slot-${s.replace(":", "")}`} onClick={() => setSlot(s)}
-                        className="h-11 rounded-lg border bg-card text-sm font-semibold tnum transition-[border-color,background-color,color] duration-150 hover:border-primary hover:bg-primary hover:text-primary-foreground">
-                        {s}
-                      </button>
-                    ))}
-                  </div>
+            {groups.map((g) => g.items.length ? (
+              <div key={g.label} className="mb-5">
+                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground"><g.icon className="size-3.5" />{g.label}</p>
+                <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+                  {g.items.map((s) => (
+                    <button key={s} type="button" data-testid={`slot-${s.replace(":", "")}`} onClick={() => setSlot(s)}
+                      className="h-12 rounded-xl bg-card text-[15px] font-medium tnum transition-[background-color,color] duration-150 hover:bg-primary hover:text-primary-foreground">
+                      {s}
+                    </button>
+                  ))}
                 </div>
-              ) : null,
-            )}
+              </div>
+            ) : null)}
           </section>
-        </>
+        </div>
       )}
 
       <Dialog open={!!slot} onOpenChange={(o) => !o && setSlot(null)}>
         <DialogContent data-testid="booking-confirm-dialog">
-          <DialogHeader>
-            <DialogTitle>Confermi la prenotazione?</DialogTitle>
-            <DialogDescription>Controlla i dettagli prima di confermare.</DialogDescription>
-          </DialogHeader>
-          {service && slot && (
-            <dl className="divide-y rounded-lg border text-sm" data-testid="booking-summary">
-              {[["Servizio", service.name], ["Barbiere", barber?.name ?? ""], ["Giorno", longDate(activeDate)], ["Orario", slot], ["Prezzo", euro(service.price)]].map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-4 px-3 py-2.5">
-                  <dt className="text-muted-foreground">{k}</dt>
-                  <dd className="text-right font-medium capitalize tnum">{v}</dd>
-                </div>
-              ))}
-            </dl>
+          {!me.data ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>Registrati per prenotare</DialogTitle>
+                <DialogDescription>Ci vuole un minuto: email, nome, cognome e telefono. Poi torni qui e confermi.</DialogDescription>
+              </DialogHeader>
+              <DialogFooter className="gap-2">
+                <Link to={`/sign-in?redirect_url=${back}`} className={buttonVariants({ variant: "outline" })} data-testid="booking-signin-link">Ho già un account</Link>
+                <Link to={`/sign-up?redirect_url=${back}`} className={buttonVariants()} data-testid="booking-signup-link">Registrati</Link>
+              </DialogFooter>
+            </>
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle>Confermi la prenotazione?</DialogTitle>
+                <DialogDescription>Controlla i dettagli prima di confermare.</DialogDescription>
+              </DialogHeader>
+              {service && slot && (
+                <dl className="divide-y rounded-xl border text-sm" data-testid="booking-summary">
+                  {[["Servizio", service.name], ["Barbiere", barber?.name ?? ""], ["Giorno", longDate(activeDate)], ["Orario", slot], ["Prezzo", euro(price)]].map(([k, v]) => (
+                    <div key={k} className="flex justify-between gap-4 px-3 py-2.5">
+                      <dt className="text-muted-foreground">{k}</dt>
+                      <dd className="text-right font-medium capitalize tnum">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              <Textarea placeholder="Note per il barbiere (facoltativo)" value={notes} maxLength={200}
+                onChange={(e) => setNotes(e.target.value)} data-testid="booking-notes-input" />
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setSlot(null)} data-testid="booking-cancel-button">Indietro</Button>
+                <Button size="lg" disabled={book.isPending || me.data.blocked} data-testid="booking-confirm-button"
+                  onClick={() => slot && book.mutate({ service_id: serviceId, barber_id: activeBarber, date: activeDate, start: slot, notes })}>
+                  {book.isPending && <Loader2 className="animate-spin" />}
+                  Conferma
+                </Button>
+              </DialogFooter>
+            </>
           )}
-          <Textarea placeholder="Note per il barbiere (facoltativo)" value={notes} maxLength={200}
-            onChange={(e) => setNotes(e.target.value)} data-testid="booking-notes-input" />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setSlot(null)} data-testid="booking-cancel-button">Indietro</Button>
-            <Button size="lg" disabled={book.isPending} data-testid="booking-confirm-button"
-              onClick={() => slot && book.mutate({ service_id: serviceId, barber_id: activeBarber, date: activeDate, start: slot, notes })}>
-              {book.isPending && <Loader2 className="animate-spin" />}
-              Conferma prenotazione
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </ClientLayout>

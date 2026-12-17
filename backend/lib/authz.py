@@ -64,6 +64,10 @@ async def current_member(user: dict = Depends(require_user)) -> dict:
             )
         except DuplicateKeyError:
             member = await db.users.find_one({"user_id": uid}, {"_id": 0})
+        # A blocked client who deleted the account and signed up again stays blocked.
+        if email and await db.blocked_emails.find_one({"email": email.lower()}):
+            await db.users.update_one({"user_id": uid}, {"$set": {"blocked": True}})
+            member = {**member, "blocked": True}
     if member.get("env") != ENV:
         await db.users.update_one({"user_id": uid}, {"$set": {"env": ENV}})
     return {**member, "env": ENV, "role": effective_role(member["role"])}
