@@ -10,6 +10,7 @@ import type { StaffNotices } from "@/lib/types";
 import { UserButton } from "@clerk/react";
 import { Bell, CalendarDays, CalendarPlus, CalendarX2, Eye, MessageSquare, Settings, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useMe } from "@/lib/shop";
 import Logo from "@/components/Logo";
 
 const LINKS = [
@@ -45,7 +46,9 @@ function NoticesBell() {
             {q.data?.items.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground" data-testid="staff-notices-empty">Nessun avviso.</p>}
             {q.data?.items.map((n) => (
               <div key={n.id} className="flex gap-3 rounded-xl bg-card p-3 text-sm" data-testid={`staff-notice-${n.id}`}>
-                {n.kind === "prenotazione" ? <CalendarPlus className="size-5 shrink-0 text-primary" /> : <CalendarX2 className="size-5 shrink-0 text-destructive" />}
+                {n.kind === "prenotazione" ? <CalendarPlus className="size-5 shrink-0 text-primary" />
+                  : n.kind === "messaggio" ? <MessageSquare className="size-5 shrink-0 text-primary" />
+                    : <CalendarX2 className="size-5 shrink-0 text-destructive" />}
                 <div><p>{n.text}</p><p className="mt-1 text-xs text-muted-foreground">{format(new Date(n.created_at), "d MMM HH:mm", { locale: it })}</p></div>
               </div>
             ))}
@@ -57,6 +60,7 @@ function NoticesBell() {
 }
 
 export default function StaffLayout({ children, title }: { children: React.ReactNode; title: string }) {
+  const unread = useMe().data?.unread ?? 0;
   return (
     <div className="min-h-dvh bg-black/40">
       <header className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur">
@@ -67,7 +71,12 @@ export default function StaffLayout({ children, title }: { children: React.React
               <NavLink key={l.to} to={l.to} end data-testid={`staff-nav-${l.id}-link`} aria-label={l.label}
                 className={({ isActive }) => cn("flex h-10 items-center gap-1.5 rounded-xl px-2.5 text-sm font-medium transition-colors sm:px-3",
                   isActive ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-surface-container hover:text-foreground")}>
-                <l.icon className="size-[18px]" />
+                <span className="relative">
+                  <l.icon className="size-[18px]" />
+                  {l.id === "messages" && unread > 0 && (
+                    <span className="absolute -top-2 -right-2.5 grid min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white" data-testid="staff-messages-unread">{unread}</span>
+                  )}
+                </span>
                 <span className="hidden md:inline">{l.label}</span>
               </NavLink>
             ))}

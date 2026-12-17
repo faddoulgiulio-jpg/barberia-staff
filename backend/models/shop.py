@@ -182,10 +182,10 @@ class PushUnsubIn(BaseModel):
 
 class StaffNotice(BaseModel):
     id: str
-    kind: Literal["prenotazione", "disdetta", "spostamento"]
+    kind: Literal["prenotazione", "disdetta", "spostamento", "messaggio"]
     text: str
-    appointment_id: str
-    date: str
+    appointment_id: Optional[str] = None
+    date: Optional[str] = None
     created_at: datetime
 
 
@@ -245,6 +245,13 @@ class MessageIn(BaseModel):
     body: str = Field(min_length=1, max_length=1000)
 
 
+class ClientMessageIn(BaseModel):
+    body: str = Field(min_length=1, max_length=1000)
+
+
+STAFF_INBOX = "__staff__"  # to_user_id of messages written by a client to the shop
+
+
 class Message(BaseModel):
     id: str
     to_user_id: Optional[str] = None
@@ -252,6 +259,9 @@ class Message(BaseModel):
     title: str
     body: str
     created_at: datetime
+    from_role: Literal["staff", "cliente"] = "staff"
+    from_user_id: Optional[str] = None
+    from_name: str = "L'officina del barbiere"
 
 
 # ---------- notification settings (staff panel) ----------

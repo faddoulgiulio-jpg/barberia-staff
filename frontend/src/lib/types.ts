@@ -86,7 +86,7 @@ export interface BookingResult { appointments: Appointment[]; skipped: string[] 
 export interface PushKey { public_key: string }
 export interface PushSubIn { endpoint: string; keys: { p256dh: string; auth: string } }
 export interface PushUnsubIn { endpoint: string }
-export interface StaffNotice { id: string; kind: "prenotazione" | "disdetta" | "spostamento"; text: string; appointment_id: string; date: string; created_at: string }
+export interface StaffNotice { id: string; kind: "prenotazione" | "disdetta" | "spostamento" | "messaggio"; text: string; appointment_id: string | null; date: string | null; created_at: string }
 export interface StaffNotices { unread: number; items: StaffNotice[] }
 export interface StatusIn { status: "confermato" | "assente" }
 export interface UserRow { user_id: string; email: string; first_name: string; last_name: string; phone: string; role: string }
@@ -105,7 +105,11 @@ export interface ClientRow {
 export interface StampAdjustIn { delta: number }
 export interface BlockIn { blocked: boolean }
 export interface MessageIn { to_user_id: string | null; title: string; body: string }
-export interface Message { id: string; to_user_id: string | null; to_name: string; title: string; body: string; created_at: string }
+export interface Message {
+  id: string; to_user_id: string | null; to_name: string; title: string; body: string; created_at: string;
+  from_role: "staff" | "cliente"; from_user_id: string | null; from_name: string;
+}
+export interface ClientMessageIn { body: string }
 
 // ---- notifications panel (mirrors models/shop.py NotifSetting*) ----
 export interface NotifSetting {

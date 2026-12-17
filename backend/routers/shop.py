@@ -261,8 +261,8 @@ def profile_complete(m: dict) -> bool:
 async def to_me(m: dict) -> Me:
     stamps = await stamps_of(m["user_id"])
     seen = utc(m.get("messages_seen_at")) or datetime(2000, 1, 1, tzinfo=timezone.utc)
-    unread = await db.messages.count_documents(
-        {"to_user_id": {"$in": [m["user_id"], None]}, "created_at": {"$gt": seen}})
+    inbox = {"to_user_id": "__staff__"} if m["role"] == "staff" else {"to_user_id": {"$in": [m["user_id"], None]}}
+    unread = await db.messages.count_documents({**inbox, "created_at": {"$gt": seen}})
     return Me(
         user_id=m["user_id"], role=m["role"], email=m.get("email", ""),
         first_name=m.get("first_name", ""), last_name=m.get("last_name", ""), phone=m.get("phone", ""),

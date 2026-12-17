@@ -91,3 +91,12 @@ EOF
 - Login email = Clerk (non il nostro emailer). Schermate accesso/registrazione: avviso Spam + "Reinvia email" di Clerk (timer 30 s).
 - CRON: in produzione le cron più frequenti di 15 minuti vengono scartate → reminders ora "*/15 * * * *"; promemoria "poco prima"
   minimo 15 minuti (offset_range [15,180]); può arrivare fino a 15 minuti dopo l'orario impostato.
+
+## v7 — chat a due vie con push
+- Cliente scrive allo staff: POST /api/messages {body} (to_user_id "__staff__", from_role "cliente"). GET /api/messages = chat del
+  cliente (messaggi della barberia a lui o a tutti + i suoi). Staff: GET /api/staff/messages (inviati + ricevuti), risponde con
+  POST /api/staff/messages {to_user_id}. Messaggi con from_role/from_user_id/from_name.
+- Ogni messaggio salvato → push immediata al destinatario (mai a chi scrive): "message_client" (titolo "Nuovo messaggio da
+  L'officina del barbiere", testo = anteprima, apre /messaggi) e "message_staff" ("Nuovo messaggio da {cliente}", apre
+  /staff/messaggi), entrambe con ON/OFF nel pannello Avvisi. Messaggio cliente → anche avviso "messaggio" nella campanella staff.
+- Non letti: /api/me.unread (staff conta la casella "__staff__"); badge su nav Messaggi staff e campanella cliente.

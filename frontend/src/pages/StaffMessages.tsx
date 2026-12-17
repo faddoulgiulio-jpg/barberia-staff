@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
-import { Loader2, Send, Trash2, Users } from "lucide-react";
+import { Loader2, Reply, Send, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import StaffLayout from "@/components/StaffLayout";
 import ClientPicker from "@/components/ClientPicker";
@@ -15,9 +15,49 @@ import { apiDelete, apiGet, apiPost } from "@/lib/api";
 import { errMsg } from "@/lib/shop";
 import type { ClientRow, Message, MessageIn } from "@/lib/types";
 
+function IncomingMessage({ m }: { m: Message }) {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [reply, setReply] = useState("");
+  const send = useMutation({
+    mutationFn: (body: MessageIn) => apiPost<Message>("/staff/messages", body),
+    onSuccess: () => { toast.success(`Risposta inviata a ${m.from_name}`); setReply(""); setOpen(false); void qc.invalidateQueries({ queryKey: ["staff-messages"] }); },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  return (
+    <li className="rounded-2xl border border-primary/30 bg-card p-4" data-testid={`incoming-message-${m.id}`}>
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">{m.from_name}</p>
+          <p className="text-xs text-muted-foreground">{format(new Date(m.created_at), "d MMM HH:mm", { locale: it })}</p>
+          <p className="mt-2 text-sm whitespace-pre-line text-foreground/85">{m.body}</p>
+        </div>
+        {!open && <Button size="sm" variant="outline" onClick={() => setOpen(true)} data-testid={`incoming-reply-button-${m.id}`}><Reply /> Rispondi</Button>}
+      </div>
+      {open && (
+        <div className="mt-3 space-y-2">
+          <Textarea rows={3} autoFocus value={reply} maxLength={1000} placeholder={`Rispondi a ${m.from_name}…`} onChange={(e) => setReply(e.target.value)} data-testid={`incoming-reply-input-${m.id}`} />
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Annulla</Button>
+            <Button size="sm" disabled={!reply.trim() || send.isPending} data-testid={`incoming-reply-send-${m.id}`}
+              onClick={() => m.from_user_id && send.mutate({ to_user_id: m.from_user_id, title: "Risposta", body: reply })}>
+              {send.isPending ? <Loader2 className="animate-spin" /> : <Send />} Invia
+            </Button>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
 export default function StaffMessages() {
   const qc = useQueryClient();
-  const sent = useQuery({ queryKey: ["staff-messages"], queryFn: () => apiGet<Message[]>("/staff/messages") });
+  const all = useQuery({ queryKey: ["staff-messages"], queryFn: () => apiGet<Message[]>("/staff/messages"), refetchInterval: 30000 });
+  const incoming = all.data?.filter((m) => m.from_role === "cliente") ?? [];
+  const sent = { ...all, data: all.data?.filter((m) => m.from_role !== "cliente") };
+  const markRead = useMutation({ mutationFn: () => apiPost<void>("/messages/read"), onSuccess: () => void qc.invalidateQueries({ queryKey: ["me"] }) });
+  const { mutate: readAll } = markRead;
+  useEffect(() => { if (all.isSuccess) readAll(); }, [all.isSuccess, incoming.length, readAll]);
   const [target, setTarget] = useState<"tutti" | "uno">("tutti");
   const [client, setClient] = useState<ClientRow | null>(null);
   const [title, setTitle] = useState("");
@@ -58,9 +98,12 @@ export default function StaffMessages() {
             onClick={() => send.mutate({ to_user_id: target === "uno" ? client?.user_id ?? null : null, title, body })}>
             {send.isPending ? <Loader2 className="animate-spin" /> : <Send />} Invia
           </Button>
-          <p className="text-xs text-muted-foreground">I clienti vedono i messaggi nell'app (campanella in alto nella home).</p>
+          <p className="text-xs text-muted-foreground">I clienti ricevono una notifica sul telefono (se attiva) e vedono il messaggio nella campanella in alto.</p>
         </section>
         <section>
+          <h2 className="mb-3 font-semibold">Ricevuti dai clienti</h2>
+          {all.data && incoming.length === 0 && <p className="mb-6 rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground" data-testid="incoming-empty">Nessun messaggio dai clienti.</p>}
+          <ul className="mb-8 space-y-3" data-testid="incoming-list">{incoming.map((m) => <IncomingMessage key={m.id} m={m} />)}</ul>
           <h2 className="mb-3 font-semibold">Inviati</h2>
           {sent.isPending && <div className="h-24 animate-pulse rounded-2xl bg-muted" />}
           {sent.data?.length === 0 && <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground" data-testid="sent-empty">Nessun messaggio inviato.</p>}
